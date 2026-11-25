@@ -5,14 +5,12 @@
  * 让参数成形过程可见。只做预览，绝不参与执行判定（半成品参数永不触发 execute）。
  */
 
-import { TOOLS } from "./tools.js?v=20261108-003";
-import { t } from "./i18n.js?v=20261108-003";
-import { setIconText } from "./icons.js?v=20261108-003";
+import { t } from "./i18n.js?v=20261125-001";
+import { setIconText } from "./icons.js?v=20261125-001";
 
 const PAINT_THROTTLE_MS = 150;   // 合并重绘节律（设计 §4.8 规则 3）
 const MAX_FIELDS = 4;            // 单行最多展示的闭合字段数
 const INLINE_CHARS = 60;         // 超过此长度按「有界摘录」处理，不逐字铺开
-const SKIP_TOTAL_CHARS = 80;     // 短参跳过：整体还没写满这么多字就不演
 const LAST_LINE_CHARS = 48;      // 末行摘录上限
 
 // 内容型字段：值可能是几十 KB 正文，一律只显示行数/字数
@@ -213,20 +211,6 @@ function scanRawBody(body) {
 
 // ── 预览判定与文案 ────────────────────────────
 
-function requiredKeys(name) {
-  const defs = TOOLS[name]?.params || {};
-  return Object.keys(defs).filter(k => defs[k]?.required);
-}
-
-/** 短参跳过：required ≤ 2 且已到达内容全无体量 → 不演（system_info 这类没必要起笔动画） */
-function shouldSkipPreview(name, scan) {
-  if (requiredKeys(name).length > 2) return false;
-  if (!scan.fields.length) return true;
-  if (scan.fields.some(f => BIG_KEYS.has(f.key) || f.kind === "array" || f.kind === "object")) return false;
-  const total = scan.fields.reduce((n, f) => n + (f.chars || 0), 0);
-  return total <= SKIP_TOTAL_CHARS && !scan.fields.some(f => (f.lines || 0) > 1);
-}
-
 function clip(s, max) {
   const str = String(s ?? "").replace(/\s+/g, " ").trim();
   return str.length > max ? `${str.slice(0, max)}…` : str;
@@ -263,7 +247,12 @@ function summarize(scan) {
     truncated: chips.length > MAX_FIELDS,
     complete: scan.complete,
     skill: scan.fields.find(f => f.key === "skill" && f.closed)?.value || "",
+    file: pathBase(scan.fields.find(f => ["file_path", "path", "relative_path"].includes(f.key))?.value || ""),
   };
+}
+
+function pathBase(value) {
+  return String(value || "").split(/[\\/]/).pop();
 }
 
 // ── 渲染器 ────────────────────────────────────
@@ -275,113 +264,228 @@ function summarize(scan) {
  */
 export function createInkstream({ host, labelFor, iconFor } = {}) {
   let el = null;
+  let header = null;
+  let body = null;
+  const items = new Map();
   const rows = new Map();
-  let argItems = [];
-  const execRows = new Map();
-  const consumedArgs = new Set();
+  let activeThoughtKey = "";
+  let activeTextKey = "";
+  let textSeq = 0;
+  let thoughtSeq = 0;
   let pending = null;
   let timer = 0;
+  let clockTimer = 0;
   let lastPaint = 0;
+  let startedAt = 0;
+  let finishedAt = 0;
+  let finished = false;
+  let cancelled = false;
   let destroyed = false;
 
+  function place() {
+    if (!el || !host?.isConnected) return false;
+    const contentEl = host.querySelector(".msg-content");
+    if (contentEl?.parentNode === host) {
+      if (el.previousSibling !== contentEl) host.insertBefore(el, contentEl.nextSibling);
+    } else if (el.parentNode !== host) {
+      host.appendChild(el);
+    }
+    return true;
+  }
+
   function mount() {
-    if (el?.isConnected) return el;
+    if (el && place()) return el;
     if (!host?.isConnected) { destroy(); return null; }
     el = document.createElement("div");
     el.className = "inkstream";
-    const contentEl = host.querySelector(".msg-content");
-    if (contentEl?.parentNode === host) host.insertBefore(el, contentEl.nextSibling);
-    else host.appendChild(el);
+    header = document.createElement("button");
+    header.type = "button";
+    header.className = "inkstream-header";
+    header.setAttribute("aria-expanded", "true");
+    const chevron = document.createElement("span");
+    chevron.className = "inkstream-chevron";
+    chevron.textContent = "▾";
+    chevron.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "inkstream-header-label";
+    const elapsed = document.createElement("span");
+    elapsed.className = "inkstream-elapsed";
+    header.append(chevron, label, elapsed);
+    header.addEventListener("click", () => {
+      const collapsed = el.classList.toggle("is-collapsed");
+      header.setAttribute("aria-expanded", String(!collapsed));
+      chevron.textContent = collapsed ? "▸" : "▾";
+    });
+    body = document.createElement("div");
+    body.className = "inkstream-body";
+    el.append(header, body);
+    place();
     return el;
   }
 
+  function durationText(ms) {
+    const seconds = Math.max(0, ms) / 1000;
+    return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.floor(seconds)}s`;
+  }
+
+  function updateHeader() {
+    if (!header || destroyed) return;
+    const all = [...items.values()];
+    const active = all.some(item => ["thinking", "writing", "running"].includes(item.status));
+    const tools = all.filter(item => item.kind === "tool").length;
+    const label = finished
+      ? (cancelled ? t("已停止") : tools ? t("执行完成") : t("已完成"))
+      : t("正在执行");
+    const labelEl = header.querySelector(".inkstream-header-label");
+    const elapsedEl = header.querySelector(".inkstream-elapsed");
+    if (labelEl.textContent !== label) labelEl.textContent = label;
+    const end = finishedAt || Date.now();
+    const elapsed = startedAt ? ` · ${durationText(end - startedAt)}` : "";
+    if (elapsedEl.textContent !== elapsed) elapsedEl.textContent = elapsed;
+    el.classList.toggle("is-running", active);
+    el.classList.toggle("is-finished", finished);
+    el.classList.toggle("has-thought", all.some(item => item.kind === "thought"));
+    if (!finished && !clockTimer) {
+      clockTimer = setInterval(updateHeader, 500);
+    } else if (finished && clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = 0;
+    }
+  }
+
+  function ensureItem(item) {
+    if (!startedAt) startedAt = Date.now();
+    items.set(item.key, item);
+    if (!finished && !clockTimer) clockTimer = setInterval(updateHeader, 500);
+    return item;
+  }
+
+  function toolItem(key, name, data = {}) {
+    const previous = items.get(key);
+    const status = previous && ["running", "done", "error", "cancelled"].includes(previous.status)
+      ? previous.status
+      : "writing";
+    return ensureItem({
+      key,
+      kind: "tool",
+      name,
+      skill: data.skill || previous?.skill || "",
+      phase: data.phase || previous?.phase || "args",
+      status,
+      chips: data.chips || previous?.chips || [],
+      file: data.file ?? (previous?.file || ""),
+      detail: data.detail ?? (previous?.detail || ""),
+      truncated: data.truncated || previous?.truncated || false,
+      startedAt: previous?.startedAt || Date.now(),
+      durationMs: previous?.durationMs || 0,
+    });
+  }
+
   function renderRow(row, item) {
-    const title = item.skill ? `${labelFor(item.name)} · ${item.skill}` : labelFor(item.name);
+    const isThought = item.kind === "thought";
+    const active = ["thinking", "writing", "running"].includes(item.status);
+    const title = isThought
+      ? (item.status === "thinking" ? t("思考中") : t("已思考"))
+      : (item.skill ? `${labelFor(item.name, item.skill)} · ${item.skill}` : labelFor(item.name));
     if (row.titleText !== title) {
-      setIconText(row.line.querySelector(".inkstream-name"), iconFor(item.name), title);
+      setIconText(row.line.querySelector(".inkstream-name"), isThought ? "message-circle" : iconFor(item.name), title);
       row.titleText = title;
     }
-    const isExec = item.phase === "exec";
-    const stateText = isExec ? t("执行中") : (item.complete ? t("落笔") : t("起笔中"));
-    if (row.stateText !== stateText) {
-      row.line.querySelector(".inkstream-state").textContent = stateText;
-      row.line.classList.toggle("is-ready", !isExec && !!item.complete);
-      row.line.classList.toggle("is-running", isExec);
-      row.stateText = stateText;
+    row.line.classList.toggle("is-thought", isThought);
+    row.line.classList.toggle("is-writing", item.status === "writing");
+    row.line.classList.toggle("is-thinking", item.status === "thinking");
+    row.line.classList.toggle("is-running", item.status === "running");
+    row.line.classList.toggle("is-done", item.status === "done");
+    row.line.classList.toggle("is-error", item.status === "error");
+    row.line.classList.toggle("is-cancelled", item.status === "cancelled");
+    row.line.classList.toggle("is-active", active);
+    const stateText = item.status === "error" ? t("执行失败")
+      : item.status === "cancelled" ? t("已停止")
+      : item.status === "running" ? t("执行中")
+      : item.status === "done" ? t("已执行") : "";
+    const statusEl = row.line.querySelector(".inkstream-status");
+    if (statusEl.getAttribute("aria-label") !== stateText) statusEl.setAttribute("aria-label", stateText);
+    const fileEl = row.line.querySelector(".inkstream-file");
+    const file = !isThought ? item.file : "";
+    fileEl.hidden = !file;
+    if (file && row.fileText !== file) {
+      setIconText(fileEl, "file", file);
+      row.fileText = file;
     }
     const fields = row.line.querySelector(".inkstream-fields");
-    const text = item.chips.map(c => c.text).join(" · ") + (item.truncated ? " …" : "");
-    if (fields.dataset.sig !== text) {
-      fields.textContent = text;
-      fields.dataset.sig = text;
+    const bits = isThought ? [compact(item.text || "", 88)] : item.chips.map(chip => chip.text);
+    const text = bits.filter(Boolean).join(" · ") + (item.truncated ? " …" : "");
+    const display = isThought && text ? `· ${text}` : text;
+    if (fields.dataset.sig !== display) {
+      fields.textContent = display;
+      fields.dataset.sig = display;
     }
+    const detail = row.detail;
+    if (!item.detail) detail.hidden = true;
+    if (row.detailText !== item.detail) {
+      detail.textContent = item.detail;
+      row.detailText = item.detail;
+    }
+    row.line.classList.toggle("has-detail", !!item.detail);
+    row.line.setAttribute("aria-expanded", String(!!item.detail && !detail.hidden));
   }
 
   function paint() {
     if (destroyed || !pending) return;
-    const items = pending;
     pending = null;
     lastPaint = Date.now();
     if (el && !el.isConnected) { destroy(); return; }
     const target = mount();
     if (!target) return;
-    const seen = new Set();
-    for (const item of items) {
-      seen.add(item.key);
+    for (const item of items.values()) {
       let row = rows.get(item.key);
       if (!row) {
-        const line = document.createElement("div");
+        const wrap = document.createElement("div");
+        wrap.className = "inkstream-item";
+        const line = document.createElement("button");
+        line.type = "button";
         line.className = "inkstream-row";
-        for (const cls of ["inkstream-name", "inkstream-state", "inkstream-fields", "inkstream-caret"]) {
-          const span = document.createElement("span");
-          span.className = cls;
-          line.appendChild(span);
-        }
-        target.appendChild(line);
-        row = { line, titleText: "", stateText: "" };
+        line.dataset.key = item.key;
+        const status = document.createElement("span");
+        status.className = "inkstream-status";
+        status.setAttribute("role", "img");
+        const main = document.createElement("span");
+        main.className = "inkstream-main";
+        const name = document.createElement("span");
+        name.className = "inkstream-name";
+        const file = document.createElement("span");
+        file.className = "inkstream-file";
+        file.hidden = true;
+        const fields = document.createElement("span");
+        fields.className = "inkstream-fields";
+        main.append(name, file, fields);
+        const caret = document.createElement("span");
+        caret.className = "inkstream-caret";
+        caret.setAttribute("aria-hidden", "true");
+        line.append(status, main, caret);
+        const detail = document.createElement("pre");
+        detail.className = "inkstream-detail";
+        detail.hidden = true;
+        line.addEventListener("click", () => {
+          if (!items.get(item.key)?.detail) return;
+          detail.hidden = !detail.hidden;
+          line.setAttribute("aria-expanded", String(!detail.hidden));
+        });
+        wrap.append(line, detail);
+        body.appendChild(wrap);
+        row = { wrap, line, detail, titleText: "", fileText: "", detailText: "" };
         rows.set(item.key, row);
-      } else if (row.line.parentNode !== target) {
-        target.appendChild(row.line);
+      } else if (row.wrap.parentNode !== body) {
+        body.appendChild(row.wrap);
       }
       renderRow(row, item);
     }
-    for (const [key, row] of [...rows]) {
-      if (seen.has(key)) continue;
-      row.line.remove();
-      rows.delete(key);
-    }
-    if (!rows.size) { target.remove(); el = null; }
-  }
-
-  function build(items) {
-    const out = [];
-    for (const item of items) {
-      const scan = item.scan;
-      if (!scan?.started || !scan.fields.length) continue;
-      if (shouldSkipPreview(item.name, scan)) continue;
-      out.push({ phase: "args", key: item.key, name: item.name, ...summarize(scan) });
-    }
-    return out;
-  }
-
-  function execItems() {
-    const out = [];
-    for (const [key, row] of execRows) {
-      const bits = [];
-      if (row.progress) bits.push(row.progress);
-      if (row.note) bits.push(row.note);
-      if (row.lines) bits.push(t("{n} 行", { n: row.lines }));
-      else if (row.chars) bits.push(t("{n} 字", { n: row.chars }));
-      if (row.tail) bits.push(row.tail);
-      out.push({ phase: "exec", key, name: row.name, skill: row.skill, chips: bits.map(text => ({ text })) });
-    }
-    return out;
+    updateHeader();
+    if (!items.size) { target.remove(); el = null; header = null; body = null; }
   }
 
   function refresh() {
-    const hidden = new Set(consumedArgs);
-    for (const r of execRows.values()) if (r.hide) hidden.add(r.hide);
-    pending = (hidden.size ? argItems.filter(i => !hidden.has(i.key)) : argItems).concat(execItems());
+    pending = true;
     const wait = PAINT_THROTTLE_MS - (Date.now() - lastPaint);
     if (wait <= 0) { paint(); return; }
     if (timer) return;
@@ -391,73 +495,171 @@ export function createInkstream({ host, labelFor, iconFor } = {}) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    if (timer) { clearTimeout(timer); timer = 0; }
-    execRows.clear();
+    if (timer) clearTimeout(timer);
+    if (clockTimer) clearInterval(clockTimer);
+    timer = 0;
+    clockTimer = 0;
+    items.clear();
     rows.clear();
     el?.remove();
+    el = null;
+    header = null;
+    body = null;
   }
 
   return {
     get destroyed() { return destroyed; },
-    /** 宿主气泡被整表重渲染替换：改挂新节点，行节点随下一次 paint 迁过去 */
     rehost(next) {
-      if (destroyed || next === host) return;
+      if (destroyed || next === host || !next?.isConnected) return;
       host = next;
-      if (el?.isConnected) return;
-      el = null;
-      refresh();
+      if (el) place();
     },
-    /** 原生协议：api.js onToolCall 回传的累积调用 */
     onCalls(calls) {
-      argItems = build((calls || []).filter(c => c?.name).map(c => ({
-        key: `n${c.index ?? 0}`, name: c.name, scan: scanArgs(c.arguments || ""),
-      })));
-      refresh();
-    },
-    /** 文本协议：◈◈◈ 尚未闭合的尾部块 */
-    onTextContent(content) {
-      const open = scanOpenTextCall(content);
-      if (!open) { argItems = []; refresh(); return; }
-      const scan = FILE_RAW_TOOLS.has(open.name) ? scanRawBody(open.raw) : scanArgs(open.raw);
-      argItems = build([{ key: "t0", name: open.name, scan }]);
-      refresh();
-    },
-    /** 执行期：该笔已交给后端，hide 为对应的参数期行键 */
-    onExecStart({ key, name, skill = "", hide = "" } = {}) {
-      if (!key || destroyed) return;
-      if (hide) consumedArgs.add(hide);
-      execRows.set(key, { name, skill, hide, progress: "", note: "", lines: 0, chars: 0, tail: "" });
-      refresh();
-    },
-    /** /stream 回传的 call.progress / call.output 信封 */
-    onExecEvent(key, env) {
-      const row = execRows.get(key);
-      if (!row || !env?.type) return;
-      const d = env.data || {};
-      if (env.type === "call.progress") {
-        if (d.progress != null && d.total != null) row.progress = `${d.progress}/${d.total}`;
-        else if (d.pct != null) row.progress = `${d.pct}%`;
-        if (d.message) row.note = clip(d.message, LAST_LINE_CHARS);
-      } else if (env.type === "call.output") {
-        const chunk = String(d.chunk || "");
-        if (!chunk) return;
-        row.chars += chunk.length;
-        const trimmed = chunk.replace(/\s+$/, "");
-        const nl = (chunk.match(/\n/g) || []).length;
-        if (nl) {
-          row.lines += nl;
-          const last = trimmed.split("\n").pop();
-          if (last) row.tail = clip(last, LAST_LINE_CHARS);
+      if (destroyed) return;
+      const seen = new Set();
+      for (const call of (calls || []).filter(c => c?.name)) {
+        const key = `n${call.index ?? 0}`;
+        seen.add(key);
+        const scan = scanArgs(call.arguments || "");
+        const summary = summarize(scan);
+        toolItem(key, call.name, {
+          phase: "args",
+          chips: summary.chips,
+          file: summary.file,
+          detail: summary.complete ? call.arguments : "",
+          truncated: summary.truncated,
+        });
+      }
+      for (const item of items.values()) {
+        if (item.kind === "tool" && item.key.startsWith("n") && !seen.has(item.key) && item.status === "writing") {
+          item.status = "done";
         }
-      } else {
-        return;
       }
       refresh();
     },
-    onExecEnd(key) {
-      if (!execRows.delete(key)) return;
+    onTextContent(content) {
+      if (destroyed) return;
+      const open = scanOpenTextCall(content);
+      if (!open) {
+        activeTextKey = "";
+        refresh();
+        return;
+      }
+      const scan = FILE_RAW_TOOLS.has(open.name) ? scanRawBody(open.raw) : scanArgs(open.raw);
+      const summary = summarize(scan);
+      let key = activeTextKey;
+      if (!key || !items.has(key) || items.get(key).status !== "writing") {
+        textSeq += 1;
+        key = `t${textSeq - 1}`;
+        activeTextKey = key;
+      }
+      toolItem(key, open.name, {
+        phase: "args",
+        chips: summary.chips,
+        file: summary.file,
+        detail: summary.complete ? open.raw : "",
+        truncated: summary.truncated,
+      });
+      refresh();
+    },
+    onReasoning(text) {
+      if (destroyed || !text) return;
+      if (!activeThoughtKey || !items.has(activeThoughtKey)) {
+        thoughtSeq += 1;
+        activeThoughtKey = `thought-${thoughtSeq}`;
+      }
+      const item = items.get(activeThoughtKey) || ensureItem({
+        key: activeThoughtKey, kind: "thought", name: "reasoning", status: "thinking", text: "", detail: "", startedAt: Date.now(),
+      });
+      item.text += text;
+      item.detail = item.text;
+      item.status = "thinking";
+      refresh();
+    },
+    onReasoningEnd() {
+      const item = items.get(activeThoughtKey);
+      if (!item) return;
+      item.status = "done";
+      activeThoughtKey = "";
+      refresh();
+    },
+    onExecStart({ key, name, skill = "", params = {} } = {}) {
+      if (!key || destroyed) return;
+      const item = toolItem(key, name, { phase: "exec", skill, file: fileFromParams(name, params), detail: safeJson(params) });
+      item.status = "running";
+      item.chips = [];
+      item.startedAt = Date.now();
+      refresh();
+    },
+    onExecEvent(key, env) {
+      const item = items.get(key);
+      if (!item || !env?.type) return;
+      const d = env.data || {};
+      const bits = [];
+      if (env.type === "call.progress") {
+        if (d.progress != null && d.total != null) bits.push(`${d.progress}/${d.total}`);
+        else if (d.pct != null) bits.push(`${d.pct}%`);
+        if (d.message) bits.push(clip(d.message, LAST_LINE_CHARS));
+      } else if (env.type === "call.output") {
+        const chunk = String(d.chunk || "");
+        if (!chunk) return;
+        const lines = (chunk.match(/\n/g) || []).length;
+        if (lines) bits.push(t("{n} 行", { n: lines }));
+        else bits.push(t("{n} 字", { n: chunk.length }));
+        const last = chunk.replace(/\s+$/, "").split("\n").pop();
+        if (last) bits.push(clip(last, LAST_LINE_CHARS));
+      } else {
+        return;
+      }
+      item.chips = bits.map(text => ({ text }));
+      refresh();
+    },
+    onExecEnd(key, result) {
+      const item = items.get(key);
+      if (!item) return;
+      item.status = result === undefined || result?.success === false ? "error" : "done";
+      item.durationMs = Math.max(0, Date.now() - item.startedAt);
+      item.chips = [];
+      item.file = fileFromResult(item.name, result) || item.file;
+      const output = result?._structured ? safeJson(result._structured) : String(result?.output || "");
+      if (output) item.detail = output;
+      refresh();
+    },
+    finish(runCancelled = false) {
+      if (destroyed || finished) return;
+      finished = true;
+      cancelled = runCancelled;
+      finishedAt = Date.now();
+      for (const item of items.values()) {
+        if (!["thinking", "writing", "running"].includes(item.status)) continue;
+        item.status = runCancelled || item.status === "writing" ? "cancelled" : "done";
+        if (item.kind === "tool") item.durationMs = Math.max(0, finishedAt - item.startedAt);
+      }
+      activeThoughtKey = "";
+      activeTextKey = "";
       refresh();
     },
     destroy,
   };
+}
+
+function compact(value, max) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+function safeJson(value) {
+  try { return JSON.stringify(value, null, 2); } catch { return ""; }
+}
+
+function fileFromParams(name, params = {}) {
+  const p = name === "skill_run" ? (params.params || {}) : params;
+  const raw = p.file_path || p.path || p.relative_path || params.file_path || params.path || "";
+  return String(raw).split(/[\\/]/).pop();
+}
+
+function fileFromResult(name, result) {
+  const s = result?._structured;
+  if (s) return s.file_name || String(s.file_path_rel || s.file || "").split(/[\\/]/).pop();
+  return fileFromParams(name, result || {});
 }

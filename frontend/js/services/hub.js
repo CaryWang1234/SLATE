@@ -9,13 +9,13 @@
  * 本模块只登记一个 dispatcher，避免 tools.js 反向 import chat.js 成环。
  */
 
-import { get, post, put, patch, del } from "./api.js?v=20261108-003";
-import { state, permissionModeFor, modeRegistry, addMode, updateMode, removeMode } from "../store.js?v=20261108-003";
+import { get, post, put, patch, del } from "./api.js?v=20261125-001";
+import { state, permissionModeFor, modeRegistry, addMode, updateMode, removeMode } from "../store.js?v=20261125-001";
 import {
   getRegistry, getCurrentProject, setActiveProject, openProject, closeProject,
   createWorkspace, switchProjectRoot, editWorkspaceFolders, patchRegistry, removeRegistry,
-} from "./project.js?v=20261108-003";
-import { dlgConfirm } from "./dialog.js?v=20261108-003";
+} from "./project.js?v=20261125-001";
+import { dlgConfirm } from "./dialog.js?v=20261125-001";
 
 export const HUB_TOOL_KEYS = [
   "session_list", "session_read", "session_dispatch",
@@ -327,10 +327,10 @@ async function runWorkspaceManage(params = {}, callCtx = {}) {
   if (res?.code !== 0) return err(res?.message || "工作区操作失败");
   // 前端视图跟着后端真源刷新；失败不掩盖已成功的那次写入
   try {
-    const scene = await import("./project_scene.js?v=20261108-003");
+    const scene = await import("./project_scene.js?v=20261125-001");
     await scene.refreshRegistry();
     if (res.data?.project) {
-      const { notify } = await import("../store.js?v=20261108-003");
+      const { notify } = await import("../store.js?v=20261125-001");
       state.project = res.data.project;
       notify("project", res.data.project);
     }
