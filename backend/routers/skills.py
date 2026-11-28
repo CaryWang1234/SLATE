@@ -74,6 +74,14 @@ BUILTIN_SKILLS: dict[str, str] = {
     "video_gen": "AI 视频生成：基于描述生成短视频（OpenAI 兼容 /videos/generations，支持同步返回或异步任务轮询，需在设置中配置模型与 API Key），返回本地文件与预览链接",
 }
 
+# 这三个技能操作的是已加载的桌面窗口，只能由浏览器内的执行桥接；HTTP 直调没有窗口上下文。
+CLIENT_SKILLS: dict[str, str] = {
+    "slate_navigate": "控制 SLATE 界面导航：chat/team/whiteboard/ext/settings；只切换页面，不改设置",
+    "slate_session": "管理普通会话：list/current/create/open/rename/archive；不读取他人消息，不删除会话",
+    "slate_workflow": "列出、运行、停止团队工作流并读取运行状态；运行会复用团队面板与知识库产物链路",
+}
+CLIENT_SKILL_ERROR = "该技能需要已加载的 SLATE 窗口，请通过 SLATE 客户端内的 skill_run 或扩展页执行。"
+
 
 def _list_md_skills() -> dict[str, str]:
     """扫描 SKILL.md 组成的自定义技能。"""
@@ -121,7 +129,7 @@ async def list_skills(project: str = "") -> dict[str, Any]:
     return {
         "code": 0,
         "data": {
-            "mcp": BUILTIN_SKILLS,
+            "mcp": {**BUILTIN_SKILLS, **CLIENT_SKILLS},
             "evolved": evolution.catalog(),
             "skills": installed,
             "externalSkills": external,
@@ -142,6 +150,9 @@ async def execute_skill(body: dict[str, Any]) -> dict[str, Any]:
     param_error = validate_skill_params(params)
     if param_error:
         return {"code": -1, "data": None, "message": param_error}
+
+    if skill_name in CLIENT_SKILLS:
+        return {"code": -1, "data": None, "message": CLIENT_SKILL_ERROR}
 
     # 查找内置技能
     if skill_name in BUILTIN_SKILLS:
@@ -228,6 +239,9 @@ def _resolve_stream_target(skill_name: str, params: dict[str, Any], project_id: 
     前者从 data/evolved/ 按文件装载，后者从源码树 import。分流写在下面，装载失败
     必须原样回原因——"停用中"与"代码有语法错"对用户是两件完全不同的事。
     """
+    if skill_name in CLIENT_SKILLS:
+        return "", None, CLIENT_SKILL_ERROR
+
     if skill_name in BUILTIN_SKILLS:
         try:
             module = importlib.import_module(f"backend.skills.{skill_name}")

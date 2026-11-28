@@ -6,12 +6,12 @@
  * - 支持 AbortController 中断
  */
 
-import { get, post } from "./api.js?v=20261125-001";
-import { state, getModelKey } from "../store.js?v=20261125-001";
-import { aiModelFor, isAiFeatureOn } from "./ai_features.js?v=20261125-001";
-import { guardSkillCall } from "./riskguard.js?v=20261125-001";
-import { t } from "./i18n.js?v=20261125-001";
-import { makeId } from "./utils.js?v=20261125-001";
+import { get, post } from "./api.js?v=20261128-001";
+import { state, getModelKey } from "../store.js?v=20261128-001";
+import { aiModelFor, isAiFeatureOn } from "./ai_features.js?v=20261128-001";
+import { guardSkillCall } from "./riskguard.js?v=20261128-001";
+import { t } from "./i18n.js?v=20261128-001";
+import { makeId } from "./utils.js?v=20261128-001";
 
 const STATUS = { WAITING: "waiting", RUNNING: "running", SUCCESS: "success", FAILED: "failed", SKIPPED: "skipped" };
 
@@ -152,9 +152,11 @@ function resolveBinding(node, members) {
   }
   const target = aiModelFor("workflow_dag", state.currentModel);
   const modelId = member?.modelId || node.model || target.id || "";
+  const custom = (state.customModels || []).find(m => m.id === modelId);
   return {
     member, modelId,
     modelLabel: findModelName(modelId), persona: member?.persona || "",
+    baseUrl: custom?.base_url || "", provider: custom?.provider || "",
     // 只有落在默认档上时才带 Key 兜底：绑定的人/节点自己指定的模型该由它自己的 Key 说话
     key: modelId && modelId === target.id ? target.key : "",
   };
@@ -196,6 +198,8 @@ async function executeNode(node, userInput, outputs, members, rec) {
     const res = await post("/proxy/chat", {
       model: binding.modelId,
       api_key: apiKey,
+      base_url: binding.baseUrl || undefined,
+      provider: binding.provider || undefined,
       stream: false,
       temperature: node.temperature ?? 0.5,
       max_tokens: node.max_tokens || 1200,

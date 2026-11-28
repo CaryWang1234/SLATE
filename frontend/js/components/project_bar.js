@@ -2,17 +2,17 @@
  * SLATE 项目栏组件：打开/关闭项目、文件树浏览
  */
 
-import { state, subscribe, setProject, setProjectFileTree } from "../store.js?v=20261125-001";
+import { state, subscribe, setProject, setProjectFileTree } from "../store.js?v=20261128-001";
 import {
-  openProject, closeProject, browseFiles, listDrives,
+  openProject, prepareSampleProject, closeProject, browseFiles, listDrives,
   createWorkspace, switchProjectRoot, editWorkspaceFolders,
   removeRegistry, patchRegistry,
-} from "../services/project.js?v=20261125-001";
-import { refreshRegistry, saveScene, switchToProject, restoreScene } from "../services/project_scene.js?v=20261125-001";
-import { fileTypeIcon, extToLang } from "../services/file_icons.js?v=20261125-001";
-import { iconSvgEl, setIconText } from "../services/icons.js?v=20261125-001";
-import { t } from "../services/i18n.js?v=20261125-001";
-import { dlgConfirm, dlgPrompt, dlgToast } from "../services/dialog.js?v=20261125-001";
+} from "../services/project.js?v=20261128-001";
+import { refreshRegistry, saveScene, switchToProject, restoreScene, draftValue } from "../services/project_scene.js?v=20261128-001";
+import { fileTypeIcon, extToLang } from "../services/file_icons.js?v=20261128-001";
+import { iconSvgEl, setIconText } from "../services/icons.js?v=20261128-001";
+import { t } from "../services/i18n.js?v=20261128-001";
+import { dlgConfirm, dlgPrompt, dlgToast } from "../services/dialog.js?v=20261128-001";
 
 let projectBar, projectOpenModal, projectPathInput, projectDrivesList, projectSidebar;
 let workspaceNameInput, workspaceFoldersInput;
@@ -78,7 +78,7 @@ function renderProjectBar() {
     understandBtn.appendChild(iconSvgEl("book-open"));
     understandBtn.title = "Better Project Understanding：AI 扫描项目生成导览·百科与规则手册";
     understandBtn.addEventListener("click", () => {
-      import("./understand.js?v=20261125-001")
+      import("./understand.js?v=20261128-001")
         .then(({ openUnderstandModal }) => openUnderstandModal())
         .catch(() => {});
     });
@@ -89,7 +89,7 @@ function renderProjectBar() {
     reviewBtn.appendChild(iconSvgEl("search"));
     reviewBtn.title = "Code Review\uff1aAI \u4ee3\u7801\u5ba1\u67e5\uff08git diff \u00b7 \u56db\u7ef4\u5ea6 \u00b7 \u884c\u7ea7\u8bc4\u8bba\uff09";
     reviewBtn.addEventListener("click", () => {
-      import("./review.js?v=20261125-001")
+      import("./review.js?v=20261128-001")
         .then(({ openReviewModal }) => openReviewModal())
         .catch(() => {});
     });
@@ -336,18 +336,18 @@ function renderDrivesList(drives) {
   }
 }
 
-async function handleOpenProject() {
-  const path = projectPathInput.value.trim();
+async function openProjectPath(path) {
   if (!path) return;
 
   // 先记下旧项目的现场再开新的：不记就等于"打开新项目把上一个的草稿弄丢了"
   await saveScene();
   const res = await openProject(path);
   if (res.code === 0) {
+    const draftBeforeSwitch = draftValue();
     setProject(res.data);
     projectOpenModal.classList.add("hidden");
     await refreshRegistry();
-    await restoreScene(res.data);
+    await restoreScene(res.data, draftBeforeSwitch);
     // 自动浏览根目录
     currentBrowsePath = "";
 
@@ -355,6 +355,16 @@ async function handleOpenProject() {
   } else {
     dlgToast(res.message || "打开失败", 3200);
   }
+}
+
+async function handleOpenProject() {
+  return openProjectPath(projectPathInput.value.trim());
+}
+
+async function openSampleProject() {
+  const res = await prepareSampleProject();
+  if (res.code === 0) await openProjectPath(res.data.path);
+  else dlgToast(t(res.message || "无法准备示例项目"), 3200);
 }
 
 async function handleCreateWorkspace() {
@@ -743,4 +753,4 @@ function initProjectBar() {
   renderProjectBar();
 }
 
-export { initProjectBar };
+export { initProjectBar, openProjectModal, openSampleProject };

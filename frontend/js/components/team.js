@@ -8,21 +8,22 @@
  * 历史仍在，只是这场讨论画不进星图（列表里标"仅本机记录"）。
  */
 
-import { state, subscribe, getModelKey, hasModelKey, estimateTokens, addBoardCard, getModelDefinition, permissionModeFor } from "../store.js?v=20261125-001";
-import { notifyTaskComplete } from "../services/notify.js?v=20261125-001";
-import { dlgChoice } from "../services/dialog.js?v=20261125-001";
-import { upsertLocalTask, pushLocalBgEvent, registerLocalTaskStopper } from "../services/bg_tasks.js?v=20261125-001";
-import { streamChat, post, get, REASONING_PREFIX, REASONING_INLINE_PREFIX } from "../services/api.js?v=20261125-001";
-import { iconSvg } from "../services/icons.js?v=20261125-001";
-import { detectToolCalls, stripToolCalls, executeToolCalls, getToolsSystemPrompt } from "../services/tools.js?v=20261125-001";
-import { openRun as openLedgerRun } from "../services/agent_ledger.js?v=20261125-001";
-import { memberHue } from "../services/star_map.js?v=20261125-001";
-import { renderMarkdown } from "../services/markdown.js?v=20261125-001";
-import { loadWorkflows, getWorkflow, runWorkflow, stopWorkflow, saveRunToKnowledge } from "../services/workflow.js?v=20261125-001";
-import { getExpert, buildExpertPrompt } from "../services/experts.js?v=20261125-001";
-import { getExpertsCached } from "./experts.js?v=20261125-001";
-import { t } from "../services/i18n.js?v=20261125-001";
-import { makeId } from "../services/utils.js?v=20261125-001";
+import { state, subscribe, getModelKey, hasModelKey, estimateTokens, addBoardCard, getModelDefinition, permissionModeFor } from "../store.js?v=20261128-001";
+import { notifyTaskComplete } from "../services/notify.js?v=20261128-001";
+import { dlgChoice } from "../services/dialog.js?v=20261128-001";
+import { upsertLocalTask, pushLocalBgEvent, registerLocalTaskStopper } from "../services/bg_tasks.js?v=20261128-001";
+import { streamChat, post, get, REASONING_PREFIX, REASONING_INLINE_PREFIX } from "../services/api.js?v=20261128-001";
+import { iconSvg } from "../services/icons.js?v=20261128-001";
+import { detectToolCalls, stripToolCalls, executeToolCalls, getToolsSystemPrompt } from "../services/tools.js?v=20261128-001";
+import { openRun as openLedgerRun } from "../services/agent_ledger.js?v=20261128-001";
+import { memberHue } from "../services/star_map.js?v=20261128-001";
+import { renderMarkdown } from "../services/markdown.js?v=20261128-001";
+import { loadWorkflows, getWorkflow, runWorkflow, stopWorkflow, saveRunToKnowledge } from "../services/workflow.js?v=20261128-001";
+import { registerSlateWorkflow } from "../services/slate_control.js?v=20261128-001";
+import { getExpert, buildExpertPrompt } from "../services/experts.js?v=20261128-001";
+import { getExpertsCached } from "./experts.js?v=20261128-001";
+import { t } from "../services/i18n.js?v=20261128-001";
+import { makeId } from "../services/utils.js?v=20261128-001";
 
 // 当模型列表加载完成后，重新渲染团队成员（填充下拉选项）
 subscribe("modelRegistry", () => renderTeamMembers());
@@ -1481,6 +1482,8 @@ let wfSelect, wfDesc, wfInput, btnWfRun, wfRunStatus, wfNodeList, wfResultBar;
 let wfList = [];
 let wfRunning = false;
 let wfAbortBtn = null;
+let wfCurrent = null;
+let wfLastResult = null;
 
 const WF_STATUS_TEXT = {
   waiting: "等待",
@@ -1489,6 +1492,13 @@ const WF_STATUS_TEXT = {
   failed: "失败",
   skipped: "跳过",
 };
+
+function showWorkflowView(isWorkflow) {
+  document.getElementById("team-discuss-view")?.classList.toggle("hidden", isWorkflow);
+  document.getElementById("team-workflow-view")?.classList.toggle("hidden", !isWorkflow);
+  document.getElementById("btn-team-view-discuss")?.classList.toggle("active", !isWorkflow);
+  document.getElementById("btn-team-view-workflow")?.classList.toggle("active", isWorkflow);
+}
 
 async function initWorkflowView() {
   wfSelect = document.getElementById("wf-select");
@@ -1501,18 +1511,8 @@ async function initWorkflowView() {
   if (!wfSelect) return;
 
   // 讨论 / 工作流视图切换（不影响原有团队讨论功能）
-  const discussView = document.getElementById("team-discuss-view");
-  const workflowView = document.getElementById("team-workflow-view");
-  const tabDiscuss = document.getElementById("btn-team-view-discuss");
-  const tabWorkflow = document.getElementById("btn-team-view-workflow");
-  const switchView = (isWorkflow) => {
-    discussView?.classList.toggle("hidden", isWorkflow);
-    workflowView?.classList.toggle("hidden", !isWorkflow);
-    tabDiscuss?.classList.toggle("active", !isWorkflow);
-    tabWorkflow?.classList.toggle("active", isWorkflow);
-  };
-  tabDiscuss?.addEventListener("click", () => switchView(false));
-  tabWorkflow?.addEventListener("click", () => switchView(true));
+  document.getElementById("btn-team-view-discuss")?.addEventListener("click", () => showWorkflowView(false));
+  document.getElementById("btn-team-view-workflow")?.addEventListener("click", () => showWorkflowView(true));
 
   wfSelect.addEventListener("change", renderWfDesc);
   btnWfRun.addEventListener("click", runSelectedWorkflow);
@@ -1651,20 +1651,28 @@ function updateWfNodeRow(rec) {
   if (rec.output) detail.appendChild(makeWfIo("输出", rec.output));
 }
 
-async function runSelectedWorkflow() {
-  if (wfRunning) return;
-  const userInput = wfInput.value.trim();
-  if (!userInput) {
-    wfRunStatus.textContent = "请先输入任务需求";
-    return;
+async function executeWorkflowById(workflowId, userInput, onNode = null) {
+  if (wfRunning) return { error: "已有工作流正在运行；先等待结束或调用 action=stop。" };
+  try {
+    wfList = await loadWorkflows();
+  } catch (e) {
+    return { error: `工作流列表加载失败：${e.message}` };
   }
-  const selected = wfList.find(w => w.id === wfSelect.value);
-  if (!selected) return;
-  if (!selected.valid) {
-    wfRunStatus.textContent = t("该工作流定义非法，无法执行：{msg}", { msg: selected.error });
-    return;
+  const selected = wfList.find(w => w.id === workflowId);
+  if (!selected) return { error: `工作流 ${workflowId} 不存在；先调用 action=list 查看。` };
+  if (!selected.valid) return { error: t("该工作流定义非法，无法执行：{msg}", { msg: selected.error }) };
+  if (wfSelect && ![...wfSelect.options].some(option => option.value === workflowId)) {
+    const option = document.createElement("option");
+    option.value = selected.id;
+    option.textContent = selected.name;
+    wfSelect.appendChild(option);
   }
 
+  showWorkflowView(true);
+  if (wfSelect) wfSelect.value = workflowId;
+  if (wfInput) wfInput.value = userInput;
+  wfCurrent = selected;
+  wfLastResult = null;
   wfRunning = true;
   btnWfRun.disabled = true;
   wfAbortBtn?.classList.remove("hidden");
@@ -1682,6 +1690,7 @@ async function runSelectedWorkflow() {
     const result = await runWorkflow(wf, userInput, teamMembers, {
       onNode: (rec) => {
         updateWfNodeRow(rec);
+        onNode?.(rec);
         if (["success", "failed", "skipped"].includes(rec.status)) {
           doneCount += 1;
           wfRunStatus.textContent = doneCount < total
@@ -1692,14 +1701,17 @@ async function runSelectedWorkflow() {
     });
 
     const okCount = result.order.filter(id => result.records[id].status === "success").length;
+    let docId = "";
+    let saveError = "";
     try {
-      const docId = await saveRunToKnowledge(wf, result);
+      docId = await saveRunToKnowledge(wf, result);
       wfResultBar.textContent = "";
       const ok = document.createElement("span");
       ok.className = "wf-result-ok";
       ok.textContent = t("{ok}/{n} 节点成功 · 产物已写入知识库（{title}），可在记忆面板查看", { ok: okCount, n: total, title: docId });
       wfResultBar.appendChild(ok);
     } catch (e) {
+      saveError = e.message;
       wfResultBar.textContent = "";
       const err = document.createElement("span");
       err.className = "wf-result-error";
@@ -1707,21 +1719,66 @@ async function runSelectedWorkflow() {
       wfResultBar.appendChild(err);
     }
     wfRunStatus.textContent = "";
-    wfAbortBtn?.classList.add("hidden");
     notifyTaskComplete(t("工作流完成"), t("{ok}/{n} 节点成功", { ok: okCount, n: total }));
+    wfLastResult = { result, docId, saveError, workflow: wf };
+    return wfLastResult;
   } catch (e) {
     wfRunStatus.textContent = "";
     wfResultBar.textContent = "";
-    wfAbortBtn?.classList.add("hidden");
     const err = document.createElement("span");
     err.className = "wf-result-error";
     err.textContent = t("工作流执行失败: {msg}", { msg: e.message });
     wfResultBar.appendChild(err);
+    return { error: e.message };
   } finally {
     wfRunning = false;
     btnWfRun.disabled = false;
+    wfAbortBtn?.classList.add("hidden");
   }
 }
+
+async function runSelectedWorkflow() {
+  const userInput = wfInput.value.trim();
+  if (!userInput) {
+    wfRunStatus.textContent = "请先输入任务需求";
+    return;
+  }
+  await executeWorkflowById(wfSelect.value, userInput);
+}
+
+registerSlateWorkflow(async (params = {}) => {
+  if (params.action === "status") {
+    if (wfRunning) return `工作流正在运行：${wfCurrent?.name || wfCurrent?.id || "未知"}。完成后会返回节点结果并写入知识库。`;
+    if (!wfLastResult) return "当前没有正在运行的工作流，也没有本轮运行结果。";
+    const { result, docId, saveError, workflow } = wfLastResult;
+    const total = result.order.length;
+    const ok = result.order.filter(id => result.records[id].status === "success").length;
+    return `最近工作流：${workflow.name}（${workflow.id}）\n节点：${ok}/${total} 成功\n知识库产物：${docId || `写入失败（${saveError}）`}`;
+  }
+  if (params.action === "stop") {
+    if (!wfRunning) return "当前没有正在运行的工作流。";
+    stopWorkflow();
+    wfAbortBtn?.classList.add("hidden");
+    wfRunStatus.textContent = t("工作流正在停止...");
+    return "已请求停止工作流；当前节点结束后，剩余节点会标记为跳过。";
+  }
+  const outcome = await executeWorkflowById(params.workflow, params.input, (rec) => {
+    params.onEvent?.({ type: "call.progress", data: { message: `${rec.name}: ${WF_STATUS_TEXT[rec.status] || rec.status}` } });
+  });
+  if (outcome.error) return { error: outcome.error };
+  const { result, docId, saveError, workflow } = outcome;
+  const total = result.order.length;
+  const ok = result.order.filter(id => result.records[id].status === "success").length;
+  const lines = result.order.map(id => {
+    const rec = result.records[id];
+    return `- ${rec.name}: ${rec.status}${rec.error ? `（${rec.error}）` : ""}`;
+  });
+  const finalId = [...result.order].reverse().find(id => result.records[id].status === "success");
+  const finalOutput = finalId ? result.records[finalId].output : "（无成功节点产出）";
+  return `工作流 ${workflow.name}（${workflow.id}）已结束：${ok}/${total} 节点成功。\n`
+    + `知识库产物：${docId || `写入失败（${saveError}）`}\n`
+    + `${lines.join("\n")}\n最终结果：\n${finalOutput.slice(0, 6000)}`;
+});
 
 // ── 初始化 ─────────────────────────────────
 

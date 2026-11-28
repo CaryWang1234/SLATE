@@ -6,11 +6,10 @@
  * 设置页变成一张表格，而且用户改一个 --text-secondary 很容易改出对比度不足的四不像。
  * 源色只有四个，剩下的按亮度与对比度算出来，既保证成套又保证正文层级读得清。
  *
- * 关掉自定义主题时这里会把整段样式和两个 data 属性一起摘掉，一个像素都不留——
- * 明暗切换（setTheme）在生效期间被 store.js 挡住，两套色不会同时说话。
+ * 明暗切换仅在自定义配色生效时由 store.js 锁定。字体选择独立生效。
  */
-import { API_BASE, IMPORTED_FONT_ID_RE } from "../store.js?v=20261125-001";
-import { get, post, del } from "./api.js?v=20261125-001";
+import { API_BASE, IMPORTED_FONT_ID_RE } from "../store.js?v=20261128-001";
+import { get, post, del } from "./api.js?v=20261128-001";
 
 const STYLE_ID = "slate-custom-theme";
 
@@ -213,10 +212,12 @@ export function deriveTokens(colors, veil, panelAlpha) {
 
 // ── 字体：系统字体族 + 用户自己导入的字体文件 ──────────
 //
-// 内置这五/六个是"系统里已有的字体族"，只写 font-family 名字；导入的字体走 @font-face，
+// 内置选项只写系统字体族的名字；导入的字体走 @font-face，
 // 文件存在本机 data/theme/fonts/（见 backend/routers/theme.py），状态里只留 id + 标签。
 // RULES.md §8 的"不引字体文件"指的是不随包带——用户自己拖进来的文件不进仓库、不进安装包，
 // 所以这条边界仍然守得住。
+
+const CJK_SERIF = '"Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", SimSun, "PMingLiU"';
 
 export const THEME_FONTS_MAIN = [
   { id: "", label: "跟随系统", stack: "" },
@@ -224,7 +225,8 @@ export const THEME_FONTS_MAIN = [
   { id: "pingfang", label: "苹方", stack: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' },
   { id: "sourcehan", label: "思源黑体", stack: '"Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif' },
   { id: "arial", label: "Arial", stack: 'Arial, Helvetica, "Microsoft YaHei", sans-serif' },
-  { id: "georgia", label: "Georgia 衬线", stack: 'Georgia, "Times New Roman", "Songti SC", serif' },
+  { id: "georgia", label: "Georgia 衬线", stack: `Georgia, "Times New Roman", ${CJK_SERIF}, serif` },
+  { id: "sourcehanserif", label: "思源宋体（中文衬线）", stack: `${CJK_SERIF}, Georgia, serif` },
 ];
 
 export const THEME_FONTS_CODE = [
@@ -439,9 +441,9 @@ export async function removeFont(id) {
 // 阴影基准与 ui_modern.css 的 --sh-1/2/3 两套逐字同源（守卫 check_theme_effects 盯着这两份不许漂移）。
 // 强度只缩放 rgba 的 alpha，几何不动；100% 时像素与内置一致。
 const SHADOW_BASE_LIGHT = [
-  "0 1px 2px rgba(30, 25, 18, .06)",
-  "0 8px 24px rgba(30, 25, 18, .10), 0 1px 2px rgba(30, 25, 18, .06)",
-  "0 24px 64px rgba(20, 16, 10, .18)",
+  "0 1px 2px rgba(0, 0, 0, .06)",
+  "0 8px 24px rgba(0, 0, 0, .10), 0 1px 2px rgba(0, 0, 0, .06)",
+  "0 24px 64px rgba(0, 0, 0, .18)",
 ];
 const SHADOW_BASE_DARK = [
   "0 1px 2px rgba(0, 0, 0, .35)",
@@ -524,15 +526,10 @@ function fontFaceRule(id) {
  * html[data-ui="codex"][data-theme="dark"] 这类规则的特异度是 (0,2,1)，
  * 只写 html[data-custom-theme="1"] 会在通用 UI 模式的深色下被它盖住。
  *
- * options：imageReady=本机有没有背景图；fontIds=本机实际存着的导入字体 id 集合。
+ * options：fontsOnly=保留内置色板；imageReady=本机是否有背景图；fontIds=本机导入字体集合。
  */
 export function buildThemeCss(theme, options = {}) {
-  const imageReady = options.imageReady === true;
-  const veil = imageReady ? (theme.background.veil || 72) / 100 : 1;
-  const panelAlpha = (theme.opacity?.panel || 100) / 100;
-  const tokens = deriveTokens(theme.colors, veil, panelAlpha);
-  const lines = Object.entries(tokens).map(([key, value]) => `  ${key}: ${value};`);
-
+  const lines = [];
   const imported = Array.isArray(theme.fonts.imported) ? theme.fonts.imported : [];
   const mainStack = fontStack(THEME_FONTS_MAIN, theme.fonts.main, imported, FONT_TAIL_MAIN);
   const codeStack = fontStack(THEME_FONTS_CODE, theme.fonts.code, imported, FONT_TAIL_CODE);
@@ -542,12 +539,6 @@ export function buildThemeCss(theme, options = {}) {
     lines.push("  --font-mono: var(--font-code);");
   }
 
-  const selector = [
-    'html[data-custom-theme="1"][data-theme="light"]',
-    'html[data-custom-theme="1"][data-theme="dark"]',
-    'html[data-custom-theme="1"]',
-  ].join(",\n");
-
   // @font-face 只发"被选中且本机真有文件"的那一两条：没被选中的导入字体不该在启动时占带宽
   const onDisk = options.fontIds instanceof Set ? options.fontIds : new Set();
   let faces = "";
@@ -555,6 +546,20 @@ export function buildThemeCss(theme, options = {}) {
     if (onDisk.has(id)) faces += fontFaceRule(id);
   }
 
+  if (options.fontsOnly) {
+    return lines.length ? `${faces}html:root {\n${lines.join("\n")}\n}` : "";
+  }
+
+  const selector = [
+    'html[data-custom-theme="1"][data-theme="light"]',
+    'html[data-custom-theme="1"][data-theme="dark"]',
+    'html[data-custom-theme="1"]',
+  ].join(",\n");
+  const imageReady = options.imageReady === true;
+  const veil = imageReady ? (theme.background.veil || 72) / 100 : 1;
+  const panelAlpha = (theme.opacity?.panel || 100) / 100;
+  const tokens = deriveTokens(theme.colors, veil, panelAlpha);
+  lines.push(...Object.entries(tokens).map(([key, value]) => `  ${key}: ${value};`));
   let css = `${faces}${selector} {\n${lines.join("\n")}\n}`;
   if (imageReady) {
     // 图压在 html 自己的底色之上、所有面板之下：负 z-index 的伪元素就走这个层位，
@@ -595,13 +600,18 @@ function clearInjected() {
  * 免得底色变成半透明压在一片空白上；fontReady 是"选中的导入字体本机都有文件"，
  * 没有时家庭名照样写进 font-family，但浏览器会落到栈后面的系统字体。
  */
+let applyRevision = 0;
+
 export async function applyCustomTheme(theme) {
-  if (!theme || theme.enabled !== true) {
+  const revision = ++applyRevision;
+  const active = theme?.enabled === true;
+  const inactive = { active: false, imageReady: false, fontReady: false };
+  if (!active && !theme?.fonts?.main && !theme?.fonts?.code) {
     clearInjected();
-    return { active: false, imageReady: false, fontReady: false };
+    return inactive;
   }
   let imageReady = false;
-  if (theme.background && theme.background.enabled === true) {
+  if (active && theme.background?.enabled === true) {
     // 每次生效都重新探测：图可能被另一台设备删了，也可能刚在这台机器上换过一张
     imageReady = (await probeBackground()).exists;
   }
@@ -610,12 +620,20 @@ export async function applyCustomTheme(theme) {
   const index = wanted.size ? await probeFonts() : null;
   const fontIds = index ? index.ids : new Set();
   const fontReady = wanted.size > 0 && [...wanted].every(id => fontIds.has(id));
-  styleEl().textContent = buildThemeCss(theme, { imageReady, fontIds });
+  const result = { active, imageReady, fontReady };
+  if (revision !== applyRevision) return result;
+  const css = buildThemeCss(theme, { imageReady, fontIds, fontsOnly: !active });
+  if (!css) {
+    clearInjected();
+    return inactive;
+  }
+  styleEl().textContent = css;
   const root = document.documentElement;
-  root.setAttribute("data-custom-theme", "1");
+  if (active) root.setAttribute("data-custom-theme", "1");
+  else root.removeAttribute("data-custom-theme");
   if (imageReady) root.setAttribute("data-custom-bg", "1");
   else root.removeAttribute("data-custom-bg");
-  return { active: true, imageReady, fontReady };
+  return result;
 }
 
 export { STYLE_ID as CUSTOM_THEME_STYLE_ID };

@@ -3,9 +3,9 @@
  * 底部 tab 切换 / 顶部状态条 / 键盘适配 / 空状态
  */
 
-import { state, subscribe, toggleTheme } from "../store.js?v=20261125-001";
-import { t } from "../services/i18n.js?v=20261125-001";
-import { mToast } from "./m-ui.js?v=20261125-001";
+import { state, subscribe, toggleTheme } from "../store.js?v=20261128-001";
+import { t } from "../services/i18n.js?v=20261128-001";
+import { mToast } from "./m-ui.js?v=20261128-001";
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,7 +24,10 @@ export function switchTab(tab) {
   if (!["chat", "conversations", "memory", "schedule", "settings"].includes(tab)) return;
   _currentTab = tab;
   document.querySelectorAll(".m-tab").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === tab);
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle("active", active);
+    if (active) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
   document.querySelectorAll(".m-view").forEach((view) => {
     view.classList.toggle("active", view.id === `view-${tab}`);
@@ -73,9 +76,16 @@ export function initMApp() {
     window.visualViewport.addEventListener("scroll", setKb);
   }
 
+  const composer = $("m-chat-input-bar");
+  if (composer) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--m-composer-h", `${composer.offsetHeight}px`);
+    }).observe(composer);
+  }
+
   // 空状态文案
   const emptyText = $("m-chat-empty-text");
-  if (emptyText) emptyText.textContent = t("本地 AI 协作工作台");
+  if (emptyText) emptyText.textContent = t("开始一段新对话");
 
   // 会话名跟随
   subscribe("conversations", () => {

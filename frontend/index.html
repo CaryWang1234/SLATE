@@ -9,8 +9,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.4.0/mermaid.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
-  <link rel="stylesheet" href="./css/style.css?v=20261125-001">
-  <link rel="stylesheet" href="./css/ui_modern.css?v=20261125-001">
+  <link rel="stylesheet" href="./css/style.css?v=20261128-001">
+  <link rel="stylesheet" href="./css/ui_modern.css?v=20261128-001">
   <script>
     // i18n：英文模式先遮蔽页面，翻译完成后由app.js 显示；兜底超时强显避免白屏
     document.documentElement.classList.add("i18n-pending");
@@ -68,6 +68,7 @@
       <div class="chat-layout">
         <!-- 左侧：项目 / 任务 / 总结 三页签边栏 -->
         <div id="project-sidebar" class="project-sidebar">
+          <button id="btn-new-chat" class="ls-new-chat" title="新建对话 (Ctrl+N)">＋ 新建对话</button>
           <div class="ls-slider" id="left-slider" role="tablist">
             <span class="ls-thumb" id="left-slider-thumb"></span>
             <button class="ls-seg active" data-pane="project" role="tab">项目</button>
@@ -83,7 +84,6 @@
           <!-- 页签二：历史会话（任务） -->
           <div class="ls-pane" id="ls-pane-task" role="tabpanel">
             <div class="ls-pane-header">
-              <button id="btn-new-chat" class="ls-new-chat" title="新建对话 (Ctrl+N)">＋ 新建对话</button>
               <select id="conv-sort" class="conv-sort" title="任务列表排序" aria-label="任务列表排序"></select>
               <button id="btn-conv-manage" class="icon-btn conv-manage-btn" title="批量管理历史会话"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> 管理</button>
             </div>
@@ -139,7 +139,7 @@
             <div id="file-preview-area" class="file-preview-area hidden"></div>
             <div id="chat-input-area">
               <div class="input-editor-zone">
-                <textarea id="chat-input" placeholder="输入消息 (Enter 发送 Shift+Enter 换行)" rows="1"></textarea>
+                <textarea id="chat-input" aria-label="输入消息" placeholder="输入消息 (Enter 发送 Shift+Enter 换行)" rows="1"></textarea>
               </div>
               <div class="input-toolbar">
                 <div class="input-toolbar-left">
@@ -799,7 +799,7 @@
           <div class="settings-block-head">
             <div>
               <h2>自定义主题</h2>
-              <p>改配色、板块透明度、字体（可导入自定义字体文件）与背景图；开启期间深色/浅色切换锁定，关闭即整套回到内置主题</p>
+              <p>开启自定义主题后，明暗切换暂时锁定。字体可以在任何主题下单独更换。</p>
             </div>
           </div>
           <label class="setting-check">
@@ -1776,7 +1776,7 @@
   <!-- ══ Toast 容器 ══ -->
   <div id="toast-container"></div>
 
-  <script type="module" src="./js/app.js?v=20261125-001"></script>
+  <script type="module" src="./js/app.js?v=20261128-001"></script>
 
 </body>
 </html>

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import uuid
 from typing import Any
@@ -19,6 +20,7 @@ from urllib.parse import quote, urlparse
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/proxy", tags=["proxy"])
 logger = logging.getLogger(__name__)
@@ -378,6 +380,48 @@ MODEL_REGISTRY: dict[str, list[dict[str, Any]]] = {
          "base_url": "http://localhost:11434/v1", "context_window": 8192, "reasoning": "effort"},
     ],
 }
+
+
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+
+
+class BalanceRequest(BaseModel):
+    base_url: str
+    api_key: str
+
+
+@router.post("/balance")
+async def model_account_balance(req: BalanceRequest):
+    """查询使用当前聊天密钥即可访问的官方余额接口。"""
+    base_url = req.base_url.strip().rstrip("/")
+    api_key = req.api_key.strip()
+    if not api_key or base_url not in (DEEPSEEK_BASE_URL, f"{DEEPSEEK_BASE_URL}/v1"):
+        return {"code": 0, "data": []}
+
+    try:
+        response = await _get_client(DEEPSEEK_BASE_URL).get(
+            f"{DEEPSEEK_BASE_URL}/user/balance",
+            headers={"Authorization": f"Bearer {api_key}"},
+            follow_redirects=False,
+            timeout=6.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return {"code": 1, "message": "余额暂不可用"}
+
+    rows = payload.get("balance_infos") if isinstance(payload, dict) else None
+    balances = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("currency") not in ("CNY", "USD"):
+            continue
+        try:
+            amount = float(row.get("total_balance"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(amount):
+            balances.append({"currency": row["currency"], "amount": amount})
+    return {"code": 0, "data": balances}
 
 
 @router.get("/models")

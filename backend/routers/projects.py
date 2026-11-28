@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from fastapi import APIRouter
@@ -343,6 +344,45 @@ class AddAliasRequest(BaseModel):
 
 
 # ── 路由 ──────────────────────────────────────
+
+@router.post("/sample")
+async def prepare_sample_project():
+    """首次试用时创建一个独立的本地项目，重复打开保留已有内容。"""
+    sample = DATA_DIR.resolve() / "sample-project"
+    try:
+        if not sample.exists():
+            sample.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=sample.parent) as temp:
+                seed = Path(temp) / sample.name
+                seed.mkdir()
+                (seed / "README.md").write_text(
+                    "# Inventory summary · 库存汇总\n\n"
+                    "Count the units listed in `inventory.csv`.\n"
+                    "统计 `inventory.csv` 中的库存数量。\n\n"
+                    "Run / 运行: `python summarize.py`\n",
+                    encoding="utf-8",
+                )
+                (seed / "inventory.csv").write_text(
+                    "item,quantity\nnotebook,8\npencil,12\n", encoding="utf-8"
+                )
+                (seed / "summarize.py").write_text(
+                    "import csv\nfrom pathlib import Path\n\n"
+                    "with Path(__file__).with_name('inventory.csv').open(newline='', encoding='utf-8') as source:\n"
+                    "    total = sum(int(row['quantity']) for row in csv.DictReader(source))\n"
+                    "print(f'Total units: {total}')\n",
+                    encoding="utf-8",
+                )
+                try:
+                    seed.rename(sample)
+                except OSError:
+                    if not sample.is_dir():
+                        raise
+        if sample.resolve() != sample or not sample.is_dir():
+            raise OSError("Invalid sample project directory")
+    except OSError:
+        return {"code": 1, "message": "无法准备示例项目"}
+    return {"code": 0, "data": {"path": str(sample)}}
+
 
 @router.post("/open")
 async def open_project(req: OpenProjectRequest):

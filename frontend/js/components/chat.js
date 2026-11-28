@@ -1,50 +1,52 @@
 /**
  * SLATE 聊天组件 v4：文件上传、上下文压缩、用量显示、流式输入 */
 
-import { state, subscribe, addMessage, updateLastAssistantMessage, setMessages, messagesOf, bindVisibleThread, dropThread, setConversations, getModelKey, addUsage, resetUsage, restoreUsageForConversation, setConversationUsage, setKnowledgeContext, savePersistent, getConversationTodos, setConversationTodos, setActiveExpertId, setReasoningEffort, addBoardCard, estimateTokens, contextBudgetOf, declaredContextWindow, reasoningCapabilityOf, reasoningLevelsOf, REASONING_COLLAPSED_CAPS, HARNESS_MAX_ROUNDS, setHarnessEnabled, takeLoopExit, recordTaskFlag, markTaskSeen, pruneTaskFlags, setTaskListSort, setTodoPanelOpen, permissionModeFor, effectiveConstitution, adoptConversationPermissionMode, forgetConversationPermissionMode, activeModeFor, activeModeIdFor, setModeFor, adoptConversationMode, forgetConversationMode, isHubConversation, setHubConversationId } from "../store.js?v=20261125-001";
-import { registerHubDispatcher } from "../services/hub.js?v=20261125-001";
-import { measureContext } from "../services/context_meter.js?v=20261125-001";
-import { get, post, del, patch, streamChat, upload, REASONING_PREFIX, REASONING_INLINE_PREFIX } from "../services/api.js?v=20261125-001";
-import { aiModelFor, aiFeatureBlocked, isAiFeatureOn } from "../services/ai_features.js?v=20261125-001";
-import { buildMessages, getDefaultParams, getOutputMaxTokens } from "../services/adapter.js?v=20261125-001";
-import { TOOLS, detectToolCalls, detectDsmlCalls, detectAllCalls, hasToolMarkup, hasDsmlMarkup, stripToolCalls, executeToolCalls, hasTruncatedTail, getToolsSystemPrompt, buildOpenAITools, openAICallsToCalls, setModelToolCapability, effectiveToolMode, renderAction } from "../services/tools.js?v=20261125-001";
-import { mountRoundSummary, renderRoundSummary } from "./round_summary.js?v=20261125-001";
-import { renderMarkdown } from "../services/markdown.js?v=20261125-001";
-import { openMemoryModal, openSnippetModal, autoRefineMemoryAndProfile, captureConversationSpark } from "./memory.js?v=20261125-001";
-import { getExpertsCached } from "./experts.js?v=20261125-001";
-import { syncToolStepCards, clearToolStepCards } from "./whiteboard.js?v=20261125-001";
-import { setWorkflowRunApi } from "./board_workflow.js?v=20261125-001";
-import { loadExperts, getExpert, readExpertFile } from "../services/experts.js?v=20261125-001";
-import { fmtTokens, tokenEquivalence } from "../services/usage.js?v=20261125-001";
-import { fileTypeIcon } from "../services/file_icons.js?v=20261125-001";
-import { dlgConfirm, dlgPrompt, dlgToast } from "../services/dialog.js?v=20261125-001";
-import * as grindSvc from "../services/grind.js?v=20261125-001";
-import { t, isEn } from "../services/i18n.js?v=20261125-001";
-import { iconSvg, iconSvgEl, iconText, setIconText } from "../services/icons.js?v=20261125-001";
-import { modelIconKey } from "../services/model_logos.js?v=20261125-001";
-import { notifyTaskComplete } from "../services/notify.js?v=20261125-001";
-import { startBgPolling, takeBgEvents, peekBgEventsFor, drainInboxFor, bgWakeText, takeBgResumeGrant, bgResumeLeft, runningBgTasks, BG_RESUME_MAX } from "../services/bg_tasks.js?v=20261125-001";
-import { mountBgTaskPanel, renderBgTaskPanel, onBgTasksChanged } from "./bg_task_panel.js?v=20261125-001";
-import { initApprovalPicker, syncApprovalPicker } from "./approval_picker.js?v=20261125-001";
-import { initModePicker, syncModePicker } from "./mode_picker.js?v=20261125-001";
-import { initPromptPolish } from "./prompt_polish.js?v=20261125-001";
-import { subagentEvents, setSubAgentSignal } from "../services/subagent.js?v=20261125-001";
-import { cxEmptyIn } from "../services/cx_motion.js?v=20261125-001";
-import { createInkstream } from "../services/inkstream.js?v=20261125-001";
-import { _pendingToolMsgs, dedupeToolCalls, formatToolResultForModel, buildToolFollowupInstruction, isHistorySummary } from "../services/agent_common.js?v=20261125-001";
-import { createAgentLoop } from "../services/agent_loop.js?v=20261125-001";
-import { openRun as openLedgerRun, projectChat, projectSteps } from "../services/agent_ledger.js?v=20261125-001";
-import { reportError } from "../services/error_sink.js?v=20261125-001";
-import { toolLabel } from "../services/tool_meta.js?v=20261125-001";
-import { sortConversations, taskStatusOf, statusBadge, normalizeTaskListSort, groupConversationsByProject, SORT_MODES } from "../services/task_list.js?v=20261125-001";
-import { compressedThread, historySummaryMessage } from "../services/thread_compress.js?v=20261125-001";
-import { autoGenerateSessionTitle } from "../services/session_title.js?v=20261125-001";
+import { state, subscribe, addMessage, updateLastAssistantMessage, setMessages, messagesOf, bindVisibleThread, dropThread, setConversations, getModelKey, addUsage, resetUsage, restoreUsageForConversation, setConversationUsage, setKnowledgeContext, savePersistent, getConversationTodos, setConversationTodos, setActiveExpertId, setReasoningEffort, addBoardCard, estimateTokens, contextBudgetOf, declaredContextWindow, reasoningCapabilityOf, reasoningLevelsOf, REASONING_COLLAPSED_CAPS, HARNESS_MAX_ROUNDS, setHarnessEnabled, takeLoopExit, recordTaskFlag, markTaskSeen, pruneTaskFlags, setTaskListSort, setTodoPanelOpen, permissionModeFor, effectiveConstitution, adoptConversationPermissionMode, forgetConversationPermissionMode, activeModeFor, activeModeIdFor, setModeFor, adoptConversationMode, forgetConversationMode, isHubConversation, setHubConversationId } from "../store.js?v=20261128-001";
+import { registerHubDispatcher } from "../services/hub.js?v=20261128-001";
+import { registerSlateSession } from "../services/slate_control.js?v=20261128-001";
+import { measureContext } from "../services/context_meter.js?v=20261128-001";
+import { get, post, del, patch, streamChat, upload, REASONING_PREFIX, REASONING_INLINE_PREFIX } from "../services/api.js?v=20261128-001";
+import { aiModelFor, aiFeatureBlocked, isAiFeatureOn } from "../services/ai_features.js?v=20261128-001";
+import { buildMessages, getDefaultParams, getOutputMaxTokens } from "../services/adapter.js?v=20261128-001";
+import { TOOLS, detectToolCalls, detectDsmlCalls, detectAllCalls, hasToolMarkup, hasDsmlMarkup, stripToolCalls, executeToolCalls, hasTruncatedTail, getToolsSystemPrompt, buildOpenAITools, openAICallsToCalls, setModelToolCapability, effectiveToolMode, renderAction } from "../services/tools.js?v=20261128-001";
+import { mountRoundSummary, renderRoundSummary } from "./round_summary.js?v=20261128-001";
+import { renderMarkdown } from "../services/markdown.js?v=20261128-001";
+import { openMemoryModal, openSnippetModal, autoRefineMemoryAndProfile, captureConversationSpark } from "./memory.js?v=20261128-001";
+import { openProjectModal, openSampleProject } from "./project_bar.js?v=20261128-001";
+import { getExpertsCached } from "./experts.js?v=20261128-001";
+import { syncToolStepCards, clearToolStepCards } from "./whiteboard.js?v=20261128-001";
+import { setWorkflowRunApi } from "./board_workflow.js?v=20261128-001";
+import { loadExperts, getExpert, readExpertFile } from "../services/experts.js?v=20261128-001";
+import { fmtTokens, tokenEquivalence } from "../services/usage.js?v=20261128-001";
+import { fileTypeIcon } from "../services/file_icons.js?v=20261128-001";
+import { dlgConfirm, dlgPrompt, dlgToast } from "../services/dialog.js?v=20261128-001";
+import * as grindSvc from "../services/grind.js?v=20261128-001";
+import { t, isEn } from "../services/i18n.js?v=20261128-001";
+import { iconSvg, iconSvgEl, iconText, setIconText } from "../services/icons.js?v=20261128-001";
+import { modelIconKey } from "../services/model_logos.js?v=20261128-001";
+import { notifyTaskComplete } from "../services/notify.js?v=20261128-001";
+import { startBgPolling, takeBgEvents, peekBgEventsFor, drainInboxFor, bgWakeText, takeBgResumeGrant, bgResumeLeft, runningBgTasks, BG_RESUME_MAX } from "../services/bg_tasks.js?v=20261128-001";
+import { mountBgTaskPanel, renderBgTaskPanel, onBgTasksChanged } from "./bg_task_panel.js?v=20261128-001";
+import { initApprovalPicker, syncApprovalPicker } from "./approval_picker.js?v=20261128-001";
+import { initModePicker, syncModePicker } from "./mode_picker.js?v=20261128-001";
+import { initPromptPolish } from "./prompt_polish.js?v=20261128-001";
+import { subagentEvents, setSubAgentSignal } from "../services/subagent.js?v=20261128-001";
+import { cxEmptyIn } from "../services/cx_motion.js?v=20261128-001";
+import { createInkstream } from "../services/inkstream.js?v=20261128-001";
+import { _pendingToolMsgs, dedupeToolCalls, formatToolResultForModel, buildToolFollowupInstruction, isHistorySummary } from "../services/agent_common.js?v=20261128-001";
+import { createAgentLoop } from "../services/agent_loop.js?v=20261128-001";
+import { openRun as openLedgerRun, projectChat, projectSteps } from "../services/agent_ledger.js?v=20261128-001";
+import { reportError } from "../services/error_sink.js?v=20261128-001";
+import { toolLabel } from "../services/tool_meta.js?v=20261128-001";
+import { sortConversations, taskStatusOf, statusBadge, normalizeTaskListSort, groupConversationsByProject, SORT_MODES } from "../services/task_list.js?v=20261128-001";
+import { compressedThread, historySummaryMessage } from "../services/thread_compress.js?v=20261128-001";
+import { autoGenerateSessionTitle } from "../services/session_title.js?v=20261128-001";
 import {
   isGenerating as registryIsGenerating, startRun, endRun, runOf, allRuns, abortRun, abortRunFor,
   canStart, enqueue, dropPendingFor, pendingRuns, touchRun, setRunVisible,
   registerRunStarter, backgroundRunsOn,
-} from "../services/run_registry.js?v=20261125-001";
-import { ensureProjectScope, ensureScopeCatalog, constitutionForScope, invalidateProjectScopes } from "../services/project_scope.js?v=20261125-001";
+} from "../services/run_registry.js?v=20261128-001";
+import { ensureProjectScope, ensureScopeCatalog, constitutionForScope, invalidateProjectScopes } from "../services/project_scope.js?v=20261128-001";
 
 let chatScroll, chatInput, btnSend, btnNewChat, convList, usageBar;
 let filePreviewArea, btnAttachFile, fileInput;
@@ -340,7 +342,7 @@ let effortPopOpen = false;
 
 // 静默把用户的档位改掉必须让他看见；toast 在 app.js，动态引入避免与 app.js 形成静态环
 async function echoEffortFallback(model, dropped) {
-  const { toast } = await import("../app.js?v=20261125-001");
+  const { toast } = await import("../app.js?v=20261128-001");
   toast(t("{model} 不支持「{level}」推理强度，已回落自动", {
     model: model.name || model.id,
     level: t(EFFORT_LEVEL_LABELS[dropped] || dropped),
@@ -858,10 +860,13 @@ function buildMentionHighlightHtml(text) {
 function syncMentionHighlight() {
   if (!chatInput || !mentionHighlightLayer) return;
   const text = chatInput.value || "";
+  const highlighted = /@"(?:\\.|[^"\\])*"|@[^\s@]+/.test(text);
+  mentionHighlightLayer.hidden = !highlighted;
+  chatInput.classList.toggle("mention-highlight-active", highlighted);
+  if (!highlighted) return;
   mentionHighlightLayer.innerHTML = buildMentionHighlightHtml(text);
   mentionHighlightLayer.scrollTop = chatInput.scrollTop;
   mentionHighlightLayer.scrollLeft = chatInput.scrollLeft;
-  chatInput.classList.toggle("mention-highlight-active", /@"(?:\\.|[^"\\])*"|@[^\s@]+/.test(text));
 }
 
 function setupMentionHighlight() {
@@ -873,6 +878,7 @@ function setupMentionHighlight() {
   wrap.appendChild(chatInput);
   mentionHighlightLayer = document.createElement("div");
   mentionHighlightLayer.className = "mention-highlight-layer";
+  mentionHighlightLayer.setAttribute("aria-hidden", "true");
   wrap.insertBefore(mentionHighlightLayer, chatInput);
   chatInput.addEventListener("scroll", syncMentionHighlight);
   syncMentionHighlight();
@@ -1222,16 +1228,88 @@ function updateConvProjectBadge() {
 
 // ── 新对话欢迎页 ────────────────────────
 
+function focusWelcomeDraft(text) {
+  chatInput.focus();
+  if (chatInput.value) return;
+  chatInput.value = t(text);
+  chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
+  chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function welcomeStep() {
+  const model = state.currentModel;
+  if (!model?.id) return "model";
+  if (model.id !== "local" && !getModelKey(model.id)) return "key";
+  return state.project ? "ready" : "project";
+}
+
+function syncWelcome(el = chatScroll?.querySelector(".chat-welcome")) {
+  if (!el) return;
+  const step = welcomeStep();
+  const [label, description] = {
+    model: ["选择模型", "选择一个模型，就能让 SLATE 帮你梳理项目。"],
+    key: ["配置模型密钥", "为当前模型保存 API Key 后即可开始对话。"],
+    project: ["打开项目…", "打开你的项目或试用示例，先请 SLATE 梳理项目。"],
+    ready: ["梳理项目", "从项目导览开始，或直接告诉 SLATE 你想完成什么。"],
+  }[step];
+  el.querySelector(".chat-welcome-description").textContent = t(description);
+  el.querySelector("[data-welcome-primary]").textContent = t(label);
+  el.querySelector("[data-welcome-sample]").hidden = !!state.project;
+  el.querySelector("[data-welcome-task]").hidden = step !== "ready";
+}
+
 function buildWelcomeEl() {
   const el = document.createElement("div");
   el.className = "chat-welcome";
   el.innerHTML = `
-    <img class="chat-welcome-logo" src="./icon.png" alt="SLATE">
-    <h1 class="chat-welcome-title">研磨灵感，落笔成章</h1>
-    <span class="chat-welcome-sep"></span>
-    <p class="chat-welcome-sub">本地 AI 协作调度台 · 数据不出本机 · 原生零构建</p>
-    <p class="chat-welcome-hint">输入消息开始对话，@ 可提及文件或技能</p>
+    <img class="chat-welcome-mark" src="./icon.png" alt="" width="44" height="44">
+    <h1 class="chat-welcome-title"></h1>
+    <p class="chat-welcome-description" aria-live="polite"></p>
+    <div class="chat-welcome-actions">
+      <button type="button" class="chat-welcome-action" data-welcome-primary></button>
+      <button type="button" class="chat-welcome-action" data-welcome-sample></button>
+      <button type="button" class="chat-welcome-action" data-welcome-task></button>
+    </div>
   `;
+  el.querySelector("h1").textContent = t("开始一段新对话");
+  const primary = el.querySelector("[data-welcome-primary]");
+  primary.addEventListener("click", () => {
+    switch (welcomeStep()) {
+      case "model": {
+        const selector = document.getElementById("model-select");
+        selector.focus();
+        try { selector.showPicker?.(); } catch { /* 焦点已在模型列表 */ }
+        break;
+      }
+      case "key":
+        window.dispatchEvent(new CustomEvent("slate:open-settings", {
+          detail: { focusModelId: state.currentModel.id },
+        }));
+        break;
+      case "project":
+        void openProjectModal();
+        break;
+      case "ready":
+        focusWelcomeDraft("请阅读当前项目，说明它解决什么问题、如何运行，并列出关键文件路径。");
+        break;
+    }
+  });
+  const sample = el.querySelector("[data-welcome-sample]");
+  sample.textContent = t("打开示例项目");
+  sample.addEventListener("click", async () => {
+    sample.disabled = true;
+    try {
+      await openSampleProject();
+    } catch {
+      dlgToast(t("无法准备示例项目"), 3200);
+    } finally {
+      sample.disabled = false;
+    }
+  });
+  const task = el.querySelector("[data-welcome-task]");
+  task.textContent = t("拆解任务");
+  task.addEventListener("click", () => focusWelcomeDraft("请把这项任务拆成可验证的步骤："));
+  syncWelcome(el);
   return el;
 }
 
@@ -3210,7 +3288,7 @@ async function continueTruncatedOutput(msgEl, content, modelId, apiKey, baseUrl,
     try {
       // 提示条只报屏幕上这一场：后台那场在续写，前台弹一句"自动续写中"是在说别人的事
       if (convId === state.currentConversationId) {
-        const { toast } = await import("../app.js?v=20261125-001");
+        const { toast } = await import("../app.js?v=20261128-001");
         toast(t("输出达到长度上限，自动续写中（{x}/{n}）…", { x: round, n: MAX_CONTINUE_ROUNDS }));
       }
     } catch {}
@@ -3265,7 +3343,7 @@ async function continueTruncatedOutput(msgEl, content, modelId, apiKey, baseUrl,
   // 轮数耗尽仍未闭合：提示用户，后续由工具循环的截断守卫接管（拒执行并要求拆分重试）
   if (!signal?.aborted && hasTruncatedTail(content)) {
     try {
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("输出仍不完整，已要求模型拆分重试"), 3200);
     } catch {}
   }
@@ -3334,7 +3412,7 @@ async function streamWithNativeFallback({ history, model, provider, api_key, bas
         toolMode = "text";
         setModelToolCapability(model, "text");
         try {
-          const { toast } = await import("../app.js?v=20261125-001");
+          const { toast } = await import("../app.js?v=20261128-001");
           toast(t("该模型不支持原生工具调用，已自动切换为文本格式"), 3200);
         } catch {}
         continue;
@@ -4313,7 +4391,7 @@ function maybeDriveBgEvents(convId, signal) {
     sendMessage({ text: bgWakeText(bgEvents), hidden: true, kind: "bg_resume" }, { convId });
     if (left === 0 && runningBgTasks().length > 0) {
       // 与别处同一手法：toast 在 app.js，动态引入避免与 app.js 形成静态环
-      import("../app.js?v=20261125-001")
+      import("../app.js?v=20261128-001")
         .then(({ toast }) => toast(t("后台任务仍在运行，但本对话的自动续跑次数已用尽（{n} 次），可直接询问", { n: BG_RESUME_MAX })))
         .catch(() => {});
     }
@@ -4334,7 +4412,7 @@ async function sendMessage(queuedPayload = null, opts = {}) {
     // 同一场对话里连按发送：照旧排队，这一场跑完按序发出去（并行≠同场并发）
     if (queuedPayload) here.queue.push(queuedPayload);
     else if (captureCurrentInputForQueue()) {
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("已加入输入队列（{n}）", { n: here.queue.length }));
     }
     updateSendState();
@@ -4355,7 +4433,7 @@ async function sendMessage(queuedPayload = null, opts = {}) {
     if (!payload) return;
     enqueue({ convId: targetConvId, projectId, payload });
     updateSendState();
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("已达并行上限，已排队（{n} 个）：当前任务结束后自动开始", { n: pendingRuns().length }));
     return;
   }
@@ -4376,7 +4454,7 @@ async function sendMessage(queuedPayload = null, opts = {}) {
   const grindActive = grindSession && ["grinding", "collecting"].includes(grindSession.state);
   const isFreshConv = !state.currentConversationId || state.messages.length === 0;
   if (!queuedPayload && !grindActive && isFreshConv && isAbstractTask(text)) {
-    const { dlgConfirm } = await import("../services/dialog.js?v=20261125-001");
+    const { dlgConfirm } = await import("../services/dialog.js?v=20261128-001");
     const confirmed = await dlgConfirm(
       t("检测到抽象任务「{text}」，建议先进入磨墨模式细化需求后再执行。是否切换？", { text: text.slice(0, 30) }),
       { title: t("磨墨建议"), okText: t("进入磨墨"), cancelText: t("直接发送") }
@@ -4395,7 +4473,7 @@ async function sendMessage(queuedPayload = null, opts = {}) {
   // 等于把这条任务的产物写进另一个人的仓库里。
   const scope = await ensureProjectScope(projectId);
   if (projectId && !scope) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("项目目录已不存在，无法开始：{p}", { p: projectId }));
     requeueFromQueue(opts, { text, files: filesForMessage });
     return;
@@ -4728,7 +4806,7 @@ async function sendMessage(queuedPayload = null, opts = {}) {
     console.error("发送失败", err);
     sendFailed = !isAbortError(err);
     if (!isAbortError(err)) reportError(err, "发送链路");
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(isAbortError(err) ? (state.harness?.enabled === true ? t("已停止输出 · 目标模式保持开启") : t("已停止输出")) : t("发送失败: {msg}", { msg: err.message }));
   } finally {
   ink0?.finish(signal.aborted);
@@ -4799,7 +4877,7 @@ async function checkAndCompress(modelId, apiKey, baseUrl, convId = state.current
     setMessages(newMessages, convId);
 
     if (convId === state.currentConversationId) {
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("上下文已压缩：{n} 条消息已摘要", { n: compress_count }));
     }
   } catch (e) {
@@ -4818,7 +4896,7 @@ async function toggleHarness() {
   // 开关只经 store 的唯一写入口：exit_target_mode 走的是同一个 setter，
   // 两边各写 state.harness 就会出现"工具关了、菜单还亮着"
   const on = setHarnessEnabled(!(state.harness?.enabled === true));
-  const { toast } = await import("../app.js?v=20261125-001");
+  const { toast } = await import("../app.js?v=20261128-001");
   toast(on ? t("目标模式已开启：目标→计划→执行→验证→汇报→追溯，六阶段自主闭环，大任务自动建议 TODOLIST") : t("目标模式已关闭"));
   showHarnessIdle();
   syncModeMenu();
@@ -4894,7 +4972,7 @@ async function handleGrindReply(content, msgEl) {
     renderGrindPanel();
     updateSendState();
     appendDraftActions(msgEl, draft);
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("墨稿已成：可送入目标模式 / 投到白板 / 存为模板"));
     return;
   }
@@ -5006,20 +5084,20 @@ function appendDraftActions(msgEl, draft) {
     state.harness.enabled = true;
     syncModeMenu();
     savePersistent();
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("墨稿已送入目标模式，自主执行中…"));
     await sendMessage({ text: grindSvc.draftToHarnessTask(draft), files: [] });
   }));
 
   bar.appendChild(mkBtn("投到白板", "作为白板卡片保存", async () => {
     addBoardCard(grindSvc.draftToBoardCard(draft));
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("已投到白板"));
   }));
 
   bar.appendChild(mkBtn("存为模板", "存入知识库作为可复用任务书模板", async () => {
     const ok = await grindSvc.saveDraftAsTemplate(draft);
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(ok ? t("已存为磨墨模板（知识中心可见）") : t("保存失败"));
   }));
 
@@ -5029,7 +5107,7 @@ function appendDraftActions(msgEl, draft) {
 function openCompressModal() {
   if (!compressModal) return;
   if (state.messages.length < 4) {
-    import("../app.js?v=20261125-001").then(({ toast }) => toast(t("当前对话还不需要压缩")));
+    import("../app.js?v=20261128-001").then(({ toast }) => toast(t("当前对话还不需要压缩")));
     return;
   }
   compressModal.classList.remove("hidden");
@@ -5053,7 +5131,7 @@ async function doManualCompress() {
       keep_recent_rounds: 2,
     });
 
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     if (res.code !== 0) {
       toast(t("压缩失败: {msg}", { msg: res.message || t("未知错误") }));
       return;
@@ -5091,7 +5169,7 @@ async function doManualCompress() {
     closeCompressModal();
     toast(t("上下文已压缩：{n} 条消息已摘要", { n: res.data.compress_count || 0 }));
   } catch (e) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("压缩失败: {msg}", { msg: e.message }));
   } finally {
     btnDoCompress.disabled = false;
@@ -5715,11 +5793,59 @@ function contextDetailLines(ctx) {
   return lines;
 }
 
+const USAGE_BALANCE_REFRESH_MS = 60_000;
+let usageBalance = null;
+
+function paintUsageBalance(amounts) {
+  const slot = usageBar?.querySelector(".usage-balance-slot");
+  if (!slot) return;
+  slot.hidden = !amounts;
+  slot.querySelector(".usage-balance").textContent = amounts ? t("余额 {amount}", { amount: amounts }) : "";
+}
+
+async function refreshUsageBalance() {
+  const model = state.currentModel;
+  const apiKey = model?.id ? getModelKey(model.id).trim() : "";
+  const baseUrl = String(model?.base_url || "").trim().replace(/\/+$/, "");
+  if (!apiKey || !["https://api.deepseek.com", "https://api.deepseek.com/v1"].includes(baseUrl)) {
+    usageBalance = null;
+    paintUsageBalance("");
+    return;
+  }
+  if (usageBalance?.apiKey !== apiKey) {
+    usageBalance = { apiKey, amounts: "", checkedAt: 0, pending: false };
+  }
+  const account = usageBalance;
+  paintUsageBalance(account.amounts);
+  if (account.pending || Date.now() - account.checkedAt < USAGE_BALANCE_REFRESH_MS) return;
+  account.pending = true;
+  try {
+    const res = await post("/proxy/balance", { base_url: baseUrl, api_key: apiKey });
+    const balances = res?.code === 0 && Array.isArray(res.data) ? res.data : [];
+    account.amounts = balances
+      .filter(({ amount, currency }) => Number.isFinite(amount) && (currency === "CNY" || currency === "USD"))
+      .map(({ amount, currency }) => new Intl.NumberFormat(isEn() ? "en-US" : "zh-CN", {
+        style: "currency", currency, maximumFractionDigits: 6,
+      }).format(amount))
+      .join(" / ");
+  } catch {
+    account.amounts = "";
+  } finally {
+    account.pending = false;
+    account.checkedAt = Date.now();
+    if (usageBalance === account) paintUsageBalance(account.amounts);
+  }
+}
+
 function renderUsageBar() {
   if (!usageBar) return;
   const u = state.usage;
   const ctx = measureContext(state.messages, { grindTurn: grindGuardOn() });
   const ctxLimit = ctx.limit;
+  const convId = state.currentConversationId;
+  const sessionName = state.conversations.find(conv => conv.id === convId)?.title?.trim()
+    || t(isHubConversation(convId) ? "中枢" : convId ? "未命名会话" : "新对话");
+  const sessionLabel = escapeHtmlLocal(t("当前会话：{name}", { name: sessionName }));
   const modelName = escapeHtmlLocal(state.currentModel?.name || "未选择模型");
   const hasKey = state.currentModel ? !!getModelKey(state.currentModel.id) : false;
   const baseUrl = escapeHtmlLocal(state.currentModel?.base_url || "");
@@ -5732,7 +5858,13 @@ function renderUsageBar() {
   const fmtTok = fmtTokens;
 
   usageBar.innerHTML = `
+    <span class="usage-session" title="${sessionLabel}" aria-label="${sessionLabel}" data-i18n-skip>${escapeHtmlLocal(sessionName)}</span>
+    <span class="usage-sep">|</span>
     <span class="usage-model" title="${baseUrl}">${modelName}${hasKey ? "" : " " + iconSvg("alert-triangle", "usage-warning-icon")}</span>
+    <span class="usage-balance-slot" hidden>
+      <span class="usage-sep">|</span>
+      <span class="usage-balance"></span>
+    </span>
     <span class="usage-sep">|</span>
     <span class="usage-stat">${t("消息 {n}", { n: u.messageCount })}</span>
     <span class="usage-sep">|</span>
@@ -5751,11 +5883,12 @@ function renderUsageBar() {
           <span class="usage-stat${ctxPercent > 80 ? " usage-warn" : ""}">${ctxPercent}%</span>` : ""}
       </span>` : ""}
   `;
+  void refreshUsageBalance();
 }
 
 // 用量条上的上下文段点一下就该到"这个模型的预算"：设置页里逐个滑杆找太费事
 async function openContextSettings() {
-  const { openSettings } = await import("../app.js?v=20261125-001");
+  const { openSettings } = await import("../app.js?v=20261128-001");
   hideUsagePopup();
   openSettings({ focusCtxModelId: state.currentModel?.id || "" });
 }
@@ -5892,7 +6025,7 @@ function renderFilePreview() {
 async function handleFiles(fileList) {
   for (const file of fileList) {
     if (file.size > 10 * 1024 * 1024) {
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("文件过大，已跳过: {name}", { name: file.name }));
       continue;
     }
@@ -5908,11 +6041,11 @@ async function handleFiles(fileList) {
         if (res.code === 0 && res.data?.content) {
           pendingFiles.push({ name: file.name, size: file.size, content: res.data.content, type: "text" });
         } else {
-          const { toast } = await import("../app.js?v=20261125-001");
+          const { toast } = await import("../app.js?v=20261128-001");
           toast(res.message || t("解析失败: {name}", { name: file.name }));
         }
       } catch (e) {
-        const { toast } = await import("../app.js?v=20261125-001");
+        const { toast } = await import("../app.js?v=20261128-001");
         toast(t("解析失败: {name}（{msg}）", { name: file.name, msg: e.message }));
       }
       continue;
@@ -5954,13 +6087,13 @@ async function handleFiles(fileList) {
 async function regenerateMessage(msg, msgEl) {
   // 只挡屏幕上这一场：别的项目在跑不妨碍这里重发一条（并行要的就是这个）
   if (isGenerating(state.currentConversationId)) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("正在生成中，请稍候"));
     return;
   }
   const regenGate = canStart({ convId: state.currentConversationId, projectId: state.project?.project_id || "" });
   if (!regenGate.ok) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("已达并行上限，待当前任务结束后重新生成"));
     return;
   }
@@ -5984,7 +6117,7 @@ async function regenerateMessage(msg, msgEl) {
   const baseUrl = regenModel?.base_url || undefined;
   const apiKey = getModelKey(modelId);
   if (!apiKey) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("请先在设置中配置该模型的 API Key"));
     return;
   }
@@ -5994,7 +6127,7 @@ async function regenerateMessage(msg, msgEl) {
     .filter(m => !m.hidden && m.role !== "system")
     .map(mapAdapterMessage);
   if (!history.some(m => m.role === "user")) {
-    const { toast } = await import("../app.js?v=20261125-001");
+    const { toast } = await import("../app.js?v=20261128-001");
     toast(t("没有可重新生成的上下文"));
     return;
   }
@@ -6121,6 +6254,10 @@ function initChat() {
   // 黑板工作流视图的控制按钮指向这里的运行现场（视图不 import chat.js，避免成环）
   registerBoardWorkflow();
   chatInput = document.getElementById("chat-input");
+  chatScroll.appendChild(buildWelcomeEl());
+  for (const key of ["model", "modelKeys", "project"]) {
+    subscribe(key, () => syncWelcome());
+  }
   btnSend = document.getElementById("btn-send");
   btnNewChat = document.getElementById("btn-new-chat");
   convList = document.getElementById("conv-list");
@@ -6164,7 +6301,7 @@ function initChat() {
       abortRun(r.run_id);
       if (r.visible || !r.conv_id) {
         try {
-          const { toast } = await import("../app.js?v=20261125-001");
+          const { toast } = await import("../app.js?v=20261128-001");
           toast(t("连接长时间无响应，已自动中断，可重试"));
         } catch {}
       }
@@ -6208,7 +6345,7 @@ function initChat() {
   document.getElementById("row-schedule")?.addEventListener("click", async () => {
     closeModeMenu();
     try {
-      const mod = await import("./schedule.js?v=20261125-001");
+      const mod = await import("./schedule.js?v=20261128-001");
       mod.openScheduleModal?.();
     } catch (e) {
       console.warn("定时任务模块加载失败", e);
@@ -6275,18 +6412,18 @@ function initChat() {
     const id = expertSelect.value;
     if (!id) {
       setActiveExpertId("");
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("已退出专家模式"));
       return;
     }
     try {
-      const { getExpert } = await import("../services/experts.js?v=20261125-001");
+      const { getExpert } = await import("../services/experts.js?v=20261128-001");
       const detail = await getExpert(id, { force: true });
       setActiveExpertId(id, detail);
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("已启用专家包：{name}", { name: detail.name || id }));
     } catch (e) {
-      const { toast } = await import("../app.js?v=20261125-001");
+      const { toast } = await import("../app.js?v=20261128-001");
       toast(t("专家包加载失败: {msg}", { msg: e.message }));
       expertSelect.value = state.activeExpertId || "";
     }
@@ -6376,9 +6513,13 @@ function initChat() {
     }
     return false;
   });
-  subscribe("conversations", (convs) => renderConvList(convs));
+  subscribe("conversations", (convs) => {
+    renderConvList(convs);
+    renderUsageBar();
+  });
   subscribe("usage", renderUsageBar);
   subscribe("model", renderUsageBar);
+  subscribe("modelKeys", () => void refreshUsageBalance());
   // 滑杆改的是当前模型的预算：条子要立刻按新分母重算，否则读数滞后一轮
   subscribe("modelContextCaps", () => renderUsageBar());
   subscribe("todos", renderTodoPanel);
@@ -6404,7 +6545,11 @@ function initChat() {
   // 会话这一侧没有 notify 通道（currentConversationId 是各处直接赋值的），
   // 用 openConversation/startNewChat 都发的那个 DOM 事件。
   subscribe("project", () => renderBgTaskPanel());
-  window.addEventListener("slate:conv-active-changed", () => renderBgTaskPanel());
+  window.addEventListener("slate:conv-active-changed", () => {
+    renderBgTaskPanel();
+    renderUsageBar();
+  });
+  window.addEventListener("focus", () => void refreshUsageBalance());
   document.getElementById("btn-bg-tasks")?.addEventListener("click", () => {
     state.bgPanelOpen = state.bgPanelOpen === false;
     renderBgTaskPanel();
@@ -6487,7 +6632,7 @@ function startVoice(btn) {
   };
   _voiceRecognition.onerror = (e) => {
     if (e.error !== "aborted" && e.error !== "no-speech") {
-      try { import("../app.js?v=20261125-001").then(m => m.toast(t("语音识别错误: {err}", { err: e.error }))); } catch {}
+      try { import("../app.js?v=20261128-001").then(m => m.toast(t("语音识别错误: {err}", { err: e.error }))); } catch {}
     }
     stopVoice();
   };
@@ -6505,6 +6650,71 @@ function stopVoice() {
   try { _voiceRecognition?.stop(); } catch {}
   _voiceRecognition = null;
 }
+
+// 普通会话控制只走这里：列表、切换、改名与归档都复用聊天组件自己的状态与刷新链。
+registerSlateSession(async (params = {}, callCtx = {}) => {
+  const fail = (message) => ({ error: message });
+  const action = params.action;
+  const id = String(params.id || "");
+  const target = (state.conversations || []).find(c => String(c.id) === id);
+
+  if (action === "list") {
+    await refreshConversationList();
+    const list = (state.conversations || []).filter(c => !c.archived && !isHubConversation(c.id));
+    if (!list.length) return "没有普通会话。";
+    return `共 ${list.length} 个普通会话（id | 标题 | 项目 | 消息数）：\n${list.map(c =>
+      `- ${c.id} | ${c.title || "（无标题）"} | ${c.project || "无项目"} | ${c.message_count || 0}`
+    ).join("\n")}`;
+  }
+  if (action === "current") {
+    if (!state.currentConversationId) return "当前是新对话，尚未保存；发送首条消息或调用 action=create 创建。";
+    const current = (state.conversations || []).find(c => c.id === state.currentConversationId);
+    return `当前会话：${state.currentConversationId} | ${current?.title || "（无标题）"}`;
+  }
+  if (action === "create") {
+    const open = params.open === true || params.open === "true";
+    if (open && runOf(state.currentConversationId)) return fail("当前会话正在生成，不能创建后立即切换；可先创建但不要打开。");
+    const title = String(params.title || "").trim().slice(0, 60);
+    const res = await post("/chat/conversations", {
+      title,
+      project: state.project?.name || "",
+      project_id: state.project?.project_id || "",
+    });
+    if (res?.code !== 0) return fail(res?.message || "新建会话失败");
+    const convId = String(res.data?.id || "");
+    if (!convId) return fail("新建会话成功但没拿到 id。");
+    await refreshConversationList();
+    if (open) await openConversation(convId);
+    return `已新建会话 ${convId}${title ? `「${title}」` : ""}${open ? "，并已打开" : "；调用 action=open 可切换"}。`;
+  }
+  if (action === "open") {
+    if (!target || target.archived) return fail(`会话 ${id} 不存在或已归档；先调用 action=list 查看。`);
+    if (id === state.currentConversationId) return `当前已经打开会话 ${id}。`;
+    if (runOf(state.currentConversationId)) return fail("当前会话正在生成，不能切换 visible 会话；等本轮结束或由用户手动切换。");
+    await openConversation(id);
+    return `已打开会话 ${id} | ${target.title || "（无标题）"}。`;
+  }
+  if (action === "rename") {
+    if (!target) return fail(`会话 ${id} 不存在；先调用 action=list 查看。`);
+    if (isHubConversation(id)) return fail("中枢会话不使用普通会话工具改名。");
+    const title = String(params.title || "").trim().slice(0, 60);
+    const res = await patch(`/chat/conversations/${encodeURIComponent(id)}`, { title });
+    if (res?.code !== 0) return fail(res?.message || "重命名失败");
+    await refreshConversationList();
+    return `已将会话 ${id} 重命名为「${title}」。`;
+  }
+  if (action === "archive") {
+    if (!target) return fail(`会话 ${id} 不存在；先调用 action=list 查看。`);
+    if (isHubConversation(id)) return fail("中枢会话不能归档。");
+    if (isGenerating(id)) return fail("这一场还在生成，请先停止再归档。");
+    const res = await patch(`/chat/conversations/${encodeURIComponent(id)}`, { archived: true });
+    if (res?.code !== 0) return fail(res?.message || "归档失败");
+    if (state.currentConversationId === id) startNewChat();
+    await refreshConversationList();
+    return `已归档会话 ${id}，可在「设置 → 会话归档」恢复。`;
+  }
+  return fail(`不支持的会话操作：${action}`);
+});
 
 // 中枢的派发出口：只借 sendMessage 这一条链（并行槽位、单场互斥、项目归属、落库都在里面）。
 // 目标在跑时明确拒绝——中枢不该把一条任务悄悄塞进队列，让用户以为它已经执行了。

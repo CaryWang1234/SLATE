@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0A0A0A">
   <title>SLATE 遥控</title>
   <link rel="icon" type="image/png" href="./icon.png">
-  <link rel="stylesheet" href="./css/style.css?v=20261125-001">
-  <link rel="stylesheet" href="./css/mobile.css?v=20261125-001">
+  <link rel="stylesheet" href="./css/style.css?v=20261128-001">
+  <link rel="stylesheet" href="./css/mobile.css?v=20261128-001">
   <script>
     // i18n：翻译完成前遮蔽页面，兜底超时强显避免白屏
     document.documentElement.classList.add("i18n-pending");
@@ -28,8 +28,9 @@
     <section id="view-chat" class="m-view active">
       <div id="m-chat-scroll" class="m-chat-scroll">
         <div id="m-chat-emptystate" class="m-empty">
-          <img src="./icon.png?v=20261125-001" alt="SLATE" class="m-empty-logo" style="width:48px;height:48px;object-fit:contain;">
-          <p id="m-chat-empty-text">本地 AI 协作工作台</p>
+          <img src="./icon.png?v=20261128-001" alt="" class="m-empty-logo" width="48" height="48">
+          <h1 id="m-chat-empty-text">开始一段新对话</h1>
+          <p>输入消息开始对话，@ 可提及文件或技能</p>
         </div>
       </div>
     </section>
@@ -73,14 +74,14 @@
   <div id="m-chat-input-bar" class="m-chat-input-bar hidden">
     <div id="m-mention-overlay" class="m-mention-overlay hidden"></div>
     <div class="m-chat-input-row">
-      <textarea id="m-chat-input" rows="1" placeholder="输入消息…" enterkeyhint="send"></textarea>
+      <textarea id="m-chat-input" rows="1" aria-label="输入消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
       <button id="m-btn-send" class="m-send-btn" aria-label="发送">↑</button>
     </div>
   </div>
 
   <!-- ══ 底部导航 ══ -->
   <nav id="m-tabbar">
-    <button class="m-tab active" data-tab="chat">对话</button>
+    <button class="m-tab active" data-tab="chat" aria-current="page">对话</button>
     <button class="m-tab" data-tab="conversations">会话</button>
     <button class="m-tab" data-tab="memory">记忆</button>
     <button class="m-tab" data-tab="schedule">待办</button>
@@ -91,6 +92,6 @@
   <div id="m-sheet-root"></div>
   <div id="m-toast-root"></div>
 
-  <script type="module" src="./js/mobile/m-init.js?v=20261125-001"></script>
+  <script type="module" src="./js/mobile/m-init.js?v=20261128-001"></script>
 </body>
 </html>

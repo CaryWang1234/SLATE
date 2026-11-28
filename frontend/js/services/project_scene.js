@@ -9,8 +9,8 @@
  * 还原时任何一项缺失就跳过那一项，绝不因为"上次没有会话"而报错或清空现有的东西。
  */
 
-import { state, notify } from "../store.js?v=20261125-001";
-import { getRegistry, patchRegistry, setActiveProject } from "./project.js?v=20261125-001";
+import { state, notify } from "../store.js?v=20261128-001";
+import { getRegistry, patchRegistry, setActiveProject } from "./project.js?v=20261128-001";
 
 const INPUT_SELECTOR = "#chat-input";
 
@@ -68,10 +68,11 @@ async function switchToProject(key) {
   const res = await setActiveProject(target);
   if (res?.code !== 0) return { ok: false, reason: res?.message || "切换失败" };
   const project = res.data?.project || null;
+  const draftBeforeSwitch = draftValue();
   state.project = project;
   notify("project", project);
   await refreshRegistry();
-  await restoreScene(project);
+  await restoreScene(project, draftBeforeSwitch);
   return { ok: true, project };
 }
 
@@ -84,15 +85,18 @@ async function switchToProject(key) {
  * 必须把上一个项目的会话和草稿清掉。留着不动就等于让用户以为两个项目共用一条对话，
  * 而这串台正是本功能要消灭的东西（浏览器走查 W2 就是钉这条）。
  */
-async function restoreScene(project) {
+async function restoreScene(project, draftBeforeSwitch = draftValue()) {
   const projectId = project?.project_id || "";
   if (!projectId) return;
   const entry = state.projects.find(p => p?.id === projectId);
   const prefs = entry?.prefs || {};
   const wanted = String(prefs.last_conversation_id || "");
   const chat = await loadChatApi();
+  if (state.project?.project_id !== projectId) return;
+  // 刷新注册表期间写入的新草稿属于当前项目。
+  const canRestoreDraft = () => state.project?.project_id === projectId && draftValue() === draftBeforeSwitch;
   if (!wanted) {
-    setDraftValue("");
+    if (canRestoreDraft()) setDraftValue("");
     if (state.currentConversationId && typeof chat?.startNewChat === "function") chat.startNewChat();
     return;
   }
@@ -102,7 +106,7 @@ async function restoreScene(project) {
   }
   // 只有确实落回"上次那条"才动草稿输入框；上次没留草稿时也要显式清空，
   // 否则屏幕上还是上一个项目的半截话，而且会被防抖写进新项目名下。
-  if (state.currentConversationId === wanted) {
+  if (state.currentConversationId === wanted && canRestoreDraft()) {
     setDraftValue(String(prefs.draft || ""));
   }
 }
@@ -111,7 +115,7 @@ let chatApiPromise = null;
 
 function loadChatApi() {
   if (!chatApiPromise) {
-    chatApiPromise = import("../components/chat.js?v=20261125-001")
+    chatApiPromise = import("../components/chat.js?v=20261128-001")
       .then(mod => mod || null)
       .catch(() => null);
   }

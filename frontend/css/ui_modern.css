@@ -42,12 +42,12 @@
   --dur-3: 240ms;
 
   /* 纵深 */
-  --sh-1: 0 1px 2px rgba(30, 25, 18, .06);
-  --sh-2: 0 8px 24px rgba(30, 25, 18, .10), 0 1px 2px rgba(30, 25, 18, .06);
-  --sh-3: 0 24px 64px rgba(20, 16, 10, .18);
+  --sh-1: 0 1px 2px rgba(0, 0, 0, .06);
+  --sh-2: 0 8px 24px rgba(0, 0, 0, .10), 0 1px 2px rgba(0, 0, 0, .06);
+  --sh-3: 0 24px 64px rgba(0, 0, 0, .18);
   /* 结构边缘与按钮的墨色软影（不参与质感滑块的 alpha 缩放） */
-  --shadow-ink: rgba(30, 25, 18, .18);
-  --shadow-edge: rgba(30, 25, 18, .10);
+  --shadow-ink: rgba(0, 0, 0, .18);
+  --shadow-edge: rgba(0, 0, 0, .10);
 
   /* 壳层：48 顶栏、4px 基准圆角；codex 另抬一档 */
   --topbar-h: 40px;
@@ -269,6 +269,99 @@ select:focus,
 
 /* ── 对话 ─────────────────────────────────────────────── */
 
+#project-sidebar > .ls-new-chat {
+  flex: none;
+  min-height: 34px;
+  margin: var(--sp-3) var(--sp-2) 0;
+  padding: 0 var(--sp-3);
+  border-color: transparent;
+  border-radius: var(--r-2);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  text-align: center;
+}
+
+#project-sidebar > .ls-new-chat:hover {
+  background: color-mix(in srgb, var(--accent-bg) 88%, var(--bg));
+}
+
+#project-sidebar.collapsed > .ls-new-chat {
+  display: none;
+}
+
+.ls-pane-header {
+  justify-content: space-between;
+}
+
+.chat-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 34rem);
+  margin: auto;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-2);
+  text-align: center;
+}
+
+.chat-welcome-mark {
+  display: block;
+  object-fit: contain;
+}
+
+.chat-welcome-title {
+  font-size: clamp(var(--fs-section), 4vw, 1.875rem);
+  line-height: 1.25;
+}
+
+.chat-welcome-description {
+  color: var(--text-secondary);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+}
+
+.chat-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+
+.chat-welcome-action {
+  min-height: 36px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+
+.chat-welcome-action:hover {
+  border-color: var(--gold);
+  background: var(--gold-dim);
+}
+
+.chat-welcome-action[data-welcome-primary] {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.chat-welcome-action[data-welcome-primary]:hover {
+  background: color-mix(in srgb, var(--accent-bg) 88%, var(--bg));
+}
+
+.chat-welcome-action:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
 .msg {
   max-width: min(72ch, 86%);
   padding: 12px var(--sp-4);
@@ -300,7 +393,25 @@ select:focus,
 
 #chat-input {
   border-radius: var(--r-3) var(--r-3) 0 0;
-  font-size: var(--fs-ui);
+  min-height: 48px;
+  font-size: var(--fs-body);
+}
+
+.mention-highlight-layer {
+  font-size: var(--fs-body);
+}
+
+#chat-input::placeholder {
+  color: var(--text-secondary);
+}
+
+#chat-input-area .send-btn {
+  height: 32px;
+}
+
+#chat-input-area .input-toolbar {
+  gap: var(--sp-1) var(--sp-2);
+  padding-bottom: var(--sp-2);
 }
 
 /* ── 黑板 / 看板 ──────────────────────────────────────── */
@@ -857,6 +968,11 @@ select:focus,
 }
 
 @media (max-width: 640px) {
+  #project-sidebar > .ls-new-chat {
+    min-height: 28px;
+    margin-top: var(--sp-1);
+  }
+
   .inkstream-item {
     padding-left: var(--sp-4);
   }

@@ -3,14 +3,15 @@
  * + Actions（data/actions/*.yml 流程说明书：可编辑、试校验、删除、留底回滚）。
  */
 
-import { state, subscribe, setSkills, setActions } from "../store.js?v=20261125-001";
-import { get, post, put, del, upload } from "../services/api.js?v=20261125-001";
-import { guardSkillCall } from "../services/riskguard.js?v=20261125-001";
-import { dlgConfirm, dlgPrompt } from "../services/dialog.js?v=20261125-001";
-import { t } from "../services/i18n.js?v=20261125-001";
-import { setIconText } from "../services/icons.js?v=20261125-001";
-import { forgetScopeCatalog } from "../services/project_scope.js?v=20261125-001";
-import { setExtCount } from "./extensions.js?v=20261125-001";
+import { state, subscribe, setSkills, setActions } from "../store.js?v=20261128-001";
+import { get, post, put, del, upload } from "../services/api.js?v=20261128-001";
+import { guardSkillCall } from "../services/riskguard.js?v=20261128-001";
+import { dlgConfirm, dlgPrompt } from "../services/dialog.js?v=20261128-001";
+import { t } from "../services/i18n.js?v=20261128-001";
+import { setIconText } from "../services/icons.js?v=20261128-001";
+import { forgetScopeCatalog } from "../services/project_scope.js?v=20261128-001";
+import { setExtCount } from "./extensions.js?v=20261128-001";
+import { SLATE_CONTROL_SKILLS, runSlateControlSkill } from "../services/slate_control.js?v=20261128-001";
 
 let skillList, toolList, mcpToolList, actionList;
 let btnUpload, btnImport, btnDiscover, btnGithubImport, skillModal, skillModalTitle, skillParams, skillResult, btnRunSkill;
@@ -28,6 +29,20 @@ function showToast(msg) {
 // ── 技能参数定义 ────────────────────────────
 
 const SKILL_PARAM_DEFS = {
+  slate_navigate: [
+    { key: "panel", label: "目标页面", type: "text", placeholder: "chat / team / whiteboard / ext / settings" },
+  ],
+  slate_session: [
+    { key: "action", label: "操作", type: "text", placeholder: "list / current / create / open / rename / archive" },
+    { key: "id", label: "会话 ID（open/rename/archive）", type: "text", placeholder: "先执行 list 查看" },
+    { key: "title", label: "标题（create/rename）", type: "text", placeholder: "新会话标题" },
+    { key: "open", label: "创建后打开", type: "text", placeholder: "true / false（默认 false）" },
+  ],
+  slate_workflow: [
+    { key: "action", label: "操作", type: "text", placeholder: "list / status / run / stop" },
+    { key: "workflow", label: "工作流 ID（run）", type: "text", placeholder: "先执行 list 查看" },
+    { key: "input", label: "任务输入（run）", type: "textarea", placeholder: "要交给工作流的任务需求" },
+  ],
   file_tree: [
     { key: "directory", label: "目录路径", type: "text", placeholder: "C:\\path\\to\\project" },
     { key: "recursive", label: "递归扫描", type: "text", placeholder: "true / false" },
@@ -1190,6 +1205,12 @@ async function executeSkill() {
     if (!verdict.ok) {
       skillResult.classList.remove("hidden");
       skillResult.textContent = verdict.message;
+      return;
+    }
+    if (SLATE_CONTROL_SKILLS.includes(currentSkillName)) {
+      const output = await runSlateControlSkill(currentSkillName, params, { manual: true });
+      skillResult.classList.remove("hidden");
+      skillResult.textContent = output?.error || String(output);
       return;
     }
     const res = await post("/skills/execute", { skill: currentSkillName, params });

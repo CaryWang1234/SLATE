@@ -3,8 +3,8 @@
  * 管理主题、模型（per-model API key）、对话历史、用量统计、黑板卡片
  */
 
-import { makeId } from "./services/utils.js?v=20261125-001";
-import { FLAG_KINDS, normalizeTaskFlags, normalizeTaskListSort } from "./services/task_list.js?v=20261125-001";
+import { makeId } from "./services/utils.js?v=20261128-001";
+import { FLAG_KINDS, normalizeTaskFlags, normalizeTaskListSort } from "./services/task_list.js?v=20261128-001";
 
 const API_ORIGIN = typeof window !== "undefined" && window.location?.origin
   ? window.location.origin
@@ -17,7 +17,7 @@ export const HARNESS_MAX_ROUNDS = 80;
 
 // ── 自定义主题：用户只填四个源色，其余配色令牌由它们推导（services/theme_custom.js）──
 // 默认值抄 style.css 的浅色主题：没开启自定义时，这份状态不该改动任何一个像素。
-export const CUSTOM_THEME_DEFAULT_COLORS = { bg: "#FCFBF8", panel: "#F3EFE8", text: "#26231E", accent: "#836523" };
+export const CUSTOM_THEME_DEFAULT_COLORS = { bg: "#FFFFFF", panel: "#F5F5F5", text: "#191919", accent: "#333333" };
 const HEX6_RE = /^#[0-9A-Fa-f]{6}$/;
 
 function normalizeThemeHex(value, fallback) {
