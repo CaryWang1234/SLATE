@@ -33,7 +33,7 @@
 
 ### 1. SLATE 是什么？
 
-SLATE（砚）是一款**本地优先**的 AI 协作调度台。它把主流大模型、35 个内置工具、团队辩论、DAG 工作流、白板式逻辑链整合在一个轻量界面里——零 npm、零构建、开箱即用。
+SLATE（砚）是一款**本地优先**的 AI 协作调度台。它把主流大模型、38 个内置工具与技能、团队辩论、DAG 工作流、白板式逻辑链整合在一个轻量界面里——零 npm、零构建、开箱即用。
 
 核心理念：**让灵感直达行动，中间不隔工具摩擦。**
 
@@ -270,7 +270,7 @@ Harness 是 SLATE 的「自动驾驶」模式——你只需说清目标，模�
 
 ### 9. MCP 工具箱
 
-SLATE 内置 35 个 MCP 工具，模型在对话中自主决定何时使用。
+SLATE 内置 38 个工具与技能（35 个 MCP 工具 + 3 个客户端控制技能），模型在对话中自主决定何时使用。
 
 **使用方式：**
 - 直接描述需求（如"帮我搜索 xxx"）
@@ -291,6 +291,14 @@ SLATE 内置 35 个 MCP 工具，模型在对话中自主决定何时使用。
 | 自动化 | `browser_automation` `computer_use` `screenshot_to_code` |
 | AI 生成 | `image_gen` `video_gen`（需在设置中配置模型与 API Key） |
 | 扩展 | `mcp_factory`（工具工厂：生成的工具落 `data/evolved/`，可在「扩展 → 新功能」停用/回滚/撤销） |
+| SLATE 控制（客户端 Skill） | `slate_navigate` `slate_session` `slate_workflow` |
+
+**模型控制 SLATE 本身：**
+
+- `slate_navigate`：切换对话 / 团队 / 黑板 / 扩展 / 设置，调用真实页面入口，不改设置。
+- `slate_session`：列出、查看当前、新建、打开、改名、归档普通会话；不读取聊天正文，不删除会话，也不能改中枢会话。
+- `slate_workflow`：列出、查看状态、运行、停止团队工作流；运行复用团队面板与 DAG 执行器，结果写入知识库，节点进度回灌模型。
+- 模型统一通过 `skill_run` 调用，也可在「扩展 → 工具」手动执行；HTTP 直调明确拒绝。询问档下写操作先确认，当前会话正在生成时禁止切换 visible 会话。停止工作流会让当前节点结束后再把剩余节点标为跳过。API Key、主题、全局设置、审批档与 AI 功能开关不开放。
 
 **特殊字符与编码：**
 - `file_peek` / `file_edit` 自动识别 UTF-8、UTF-8 BOM、GB18030、GBK、UTF-16 等常见文本编码
@@ -496,7 +504,7 @@ SLATE 内置 35 个 MCP 工具，模型在对话中自主决定何时使用。
 
 ### 1. What is SLATE?
 
-SLATE is a **local-first** AI collaboration studio. It integrates mainstream LLMs, 35 built-in tools, team debates, DAG workflows, whiteboard logic chains — all in a lightweight interface. Zero npm, zero build, ready to use.
+SLATE is a **local-first** AI collaboration studio. It integrates mainstream LLMs, 38 built-in tools and skills, team debates, DAG workflows, whiteboard logic chains — all in a lightweight interface. Zero npm, zero build, ready to use.
 
 Core philosophy: **Let ideas go straight to action, without tool friction in between.**
 
@@ -728,7 +736,7 @@ Visual cards + connections system for reasoning and planning.
 
 ### 9. MCP Toolbox
 
-SLATE includes 35 built-in MCP tools. The model decides when to use them during conversations.
+SLATE includes 38 built-in tools and skills (35 MCP tools + 3 client control skills). The model decides when to use them during conversations.
 
 **Usage:**
 - Describe your need naturally (e.g., "search for xxx")
@@ -749,6 +757,14 @@ SLATE includes 35 built-in MCP tools. The model decides when to use them during 
 | Automation | `browser_automation` `computer_use` `screenshot_to_code` |
 | AI Generation | `image_gen` `video_gen` (model and API key configured in Settings) |
 | Extension | `mcp_factory` (tool factory — generated tools live in `data/evolved/`, disable / roll back / revoke under Extensions → New features) |
+| SLATE control (client skills) | `slate_navigate` `slate_session` `slate_workflow` |
+
+**Letting the model control SLATE itself:**
+
+- `slate_navigate`: switch to chat / team / whiteboard / extensions / settings through the real UI entry points; it never changes settings.
+- `slate_session`: list / current / create / open / rename / archive ordinary conversations; no message reading, no deletion, and no renaming or archiving the Hub conversation.
+- `slate_workflow`: list / status / run / stop team workflows. Runs reuse the Team panel and DAG executor, write results to the knowledge base, and send node progress back to the model.
+- The model calls all three through `skill_run`; they can also be run manually under Extensions → Tools. Direct HTTP execution is refused. Writes require confirmation in Ask mode, and the visible conversation cannot be switched while its current run is generating. Stopping a workflow lets the current node finish, then marks the remaining nodes skipped. API keys, themes, global settings, approval mode and AI feature switches are not exposed.
 
 **Unicode and encoding:**
 - `file_peek` / `file_edit` auto-detect UTF-8, UTF-8 BOM, GB18030, GBK, UTF-16, and other common text encodings

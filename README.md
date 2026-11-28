@@ -42,6 +42,7 @@ It features multi-model chat, Agent Autopilot, MCP tool calling, Target Mode aut
 - 🖌️ **Grind Mode** — `/grind` a rough idea, AI refines it through three-phase questioning into a structured task brief, one-click send to Target Mode
 - 🗂️ **Chat & Data Management** — Full-text search, export/rename/batch-manage sessions, edit/delete messages, one-click backup/restore, storage usage visualization
 - 🛠️ **35 Built-in MCP Tools** — File read/write/edit/append, project-wide code search, Unicode-safe terminal, background terminal tasks (start and walk away, get woken when they end), PPT/Word/Excel/PDF tools, SVG charts & QR codes, Python API doc extraction, portable web bundling, code & document security scanning, read-only git info, web search & page scraping, MCP Factory for self-production, screenshot-to-code, AI image & video generation, browser & desktop automation
+- 🧭 **SLATE Client Control Skills** — Three built-in browser-side skills let the model navigate panels, manage ordinary conversations, and list/run/stop team workflows through `skill_run`; writes ask for approval in Ask mode, and message reading, conversation deletion, API keys and global settings stay out of scope
 - 🧩 **Custom Skill System** — `SKILL.md` plug-and-play, `@` mention in chat to inject context; reads project and home `.agents/skills/` live (Cursor / Codex / `npx skills` ecosystems work as-is — no copying, installed copies win on name clashes), and installs skills from npm packages (files only from the tarball — install scripts never run)
 - 📋 **Action Playbooks** — Capture the required flow for a recurring task in `data/actions/<id>.yml`; the model sees the catalog and reads a playbook in full before following it. Editable in Settings, model-writable behind an approval gate, every overwrite backed up for one-click rollback
 - 🎓 **Expert Packs** — Persona + rules + knowledge + skills in a zip, importable/exportable, injectable via chat dropdown / team cards / @mention
@@ -116,7 +117,7 @@ It features multi-model chat, Agent Autopilot, MCP tool calling, Target Mode aut
 
 ### MCP Tools & Skill System
 
-Built-in tools — 35 in total (`backend/skills/`):
+Built-in tools and skills — 38 in total (35 backend MCP tools in `backend/skills/` + 3 client control skills):
 
 | Tool | Description |
 |------|-------------|
@@ -142,6 +143,11 @@ Built-in tools — 35 in total (`backend/skills/`):
 | `browser_automation` / `computer_use` | Browser automation (Playwright) / Desktop automation (mouse/keyboard). A site that blocks the headless browser comes back as `status=blocked` with the page evidence attached — it never reports success on a challenge page; retrying in a visible window stays off until the user allows it in Settings |
 | `screenshot_to_code` | Screenshot to code — AI reads image and generates HTML/CSS to match |
 | `image_gen` / `video_gen` | AI image generation / AI video generation (OpenAI-compatible endpoints, model and API key configured in Settings), returns local file and preview link |
+| `slate_navigate` | Client skill: switch to chat / team / whiteboard / extensions / settings through the real UI entry points |
+| `slate_session` | Client skill: list / current / create / open / rename / archive ordinary conversations; no message reading or deletion |
+| `slate_workflow` | Client skill: list / status / run / stop team workflows, with node progress and knowledge-base output |
+
+Client control skills run through `skill_run` inside the loaded SLATE window (or manually from Extensions → Tools); direct HTTP execution is refused. In Ask permission mode, creating, renaming or archiving a conversation and running a workflow require confirmation. The model cannot switch the visible conversation while its current run is generating. Workflow runs reuse the Team panel, DAG executor and knowledge-base writer; stopping lets the current node finish and marks the remaining nodes skipped. API keys, themes, global settings, approval mode and AI feature switches are not exposed.
 
 Custom Skills: Upload or import `SKILL.md` to extend capabilities; `@` mention in chat to auto-inject context. Project and home `.agents/skills/` directories are read live (never copied into the data area — edits show up on the next request): priority is installed > project `.agents` > home `~/.agents`, with earlier entries shadowing later ones on a name clash; external entries carry a `.agents` badge and no delete button (SLATE doesn't own those files). Skills can also be installed from npm packages via the npm button in the Skills column: only the tarball is downloaded and its `SKILL.md` extracted into the data area — **no install scripts ever run** (no `npm install` lifecycle), with a 20MB package cap and extraction that rejects path traversal and link entries.
 
